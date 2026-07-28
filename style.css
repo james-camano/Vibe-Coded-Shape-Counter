@@ -140,10 +140,11 @@ html, body {
   display: none;
 }
 
-/* Every settings group in the menu -- Cells, Combos, Actions, Advanced -- is
-   the same collapsible <details class="panel-section"> shape, so adding a
-   future section is just another instance of this one pattern rather than a
-   new one-off layout. */
+/* Every settings group in the menu (Cells, Combos, Grid, ...) shares this
+   collapsible <details class="panel-section"> shape, so adding a future
+   section is just another instance of this one pattern rather than a new
+   one-off layout. Draw Mode reuses the same class as a plain (non-collapsible)
+   div since it's a single always-visible toggle, not a settings group. */
 .panel-section {
   display: flex;
   flex-direction: column;
@@ -257,6 +258,16 @@ html, body {
   flex: 1;
 }
 
+/* Stacks the label above its shortcut hint instead of running them together
+   inline, which reads better in the narrower half-width buttons than
+   space-between would. */
+.control-with-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
 .field-group {
   display: flex;
   flex-direction: column;
@@ -266,4 +277,88 @@ html, body {
 .field-group label {
   font-size: 0.8rem;
   color: var(--color-muted);
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  user-select: none;
+}
+
+.switch-row span:first-child {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.key-hint {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--color-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0 5px;
+  line-height: 1.5;
+}
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.switch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  pointer-events: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.switch-track::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+
+.switch input:checked + .switch-track::before {
+  transform: translateX(18px);
+  background: #fff;
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
 }

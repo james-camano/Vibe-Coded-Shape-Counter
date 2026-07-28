@@ -8,7 +8,7 @@
 // global mode (which looks for `window.setup`, `window.draw`, etc.) would
 // never find them.
 
-import { Graph, distance } from './graph.js';
+import { Graph, distance, undoAction } from './graph.js';
 import { computeFaces } from './faces.js';
 import { buildFaceAdjacency, enumerateAndTally } from './combos.js';
 
@@ -16,6 +16,8 @@ const SNAP_RADIUS = 5;
 const DRAG_CLICK_THRESHOLD = 5; // matches the snap radius, per ui.md
 const COMBO_BUDGET_MS = 500;
 const VERTEX_DIAMETER = 8;
+const GHOST_COLOR = [30, 120]; // translucent version of the real-vertex fill (30)
+const GHOST_SNAP_COLOR = [34, 170, 94, 200]; // green: this click will land on an existing vertex
 
 const SHAPE_NAMES = {
   3: 'Triangle',
@@ -55,9 +57,15 @@ new p5((p) => {
   let gridType = 'none';
   let gridSpacing = 40;
 
+  // Whether dragging on the canvas is currently allowed to create
+  // vertices/edges. Toggled from the menu checkbox or the "D" key; the ghost
+  // vertex preview only shows while this is on.
+  let drawMode = true;
+
   let cellTallyList, comboTallyList, comboStatusEl, undoBtn, clearBtn, findCombosBtn;
   let gridSelect, gridSpacingSelect;
   let menuToggleBtn, menuContent;
+  let drawModeCheckbox, undoKeyHint;
 
   let canvasElt;
 
@@ -76,6 +84,9 @@ new p5((p) => {
     gridSpacingSelect = document.getElementById('grid-spacing-select');
     menuToggleBtn = document.getElementById('menu-toggle-btn');
     menuContent = document.getElementById('menu-content');
+    drawModeCheckbox = document.getElementById('draw-mode-checkbox');
+    undoKeyHint = document.getElementById('undo-key-hint');
+    undoKeyHint.textContent = /Mac|iPod|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
 
     undoBtn.addEventListener('click', undo);
     clearBtn.addEventListener('click', clearGraph);
@@ -87,6 +98,10 @@ new p5((p) => {
       gridSpacing = Number(gridSpacingSelect.value);
     });
     menuToggleBtn.addEventListener('click', toggleMenu);
+    drawModeCheckbox.addEventListener('change', () => {
+      drawMode = drawModeCheckbox.checked;
+    });
+    drawModeCheckbox.checked = drawMode;
 
     recomputeFaces();
   };
@@ -99,7 +114,34 @@ new p5((p) => {
     p.background(250);
     drawGrid();
     drawGraph();
+    if (drawMode) drawGhostVertex();
     if (dragStartPoint && p.mouseIsPressed) drawRubberBand();
+  };
+
+  p.keyPressed = (event) => {
+    // Don't hijack shortcuts while a form control in the menu has focus (e.g.
+    // a <select> where "d" is a normal type-to-select keystroke).
+    const active = document.activeElement;
+    if (active && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName)) return;
+
+    const key = event.key.toLowerCase();
+
+    if (key === 'd') {
+      drawMode = !drawMode;
+      drawModeCheckbox.checked = drawMode;
+      return;
+    }
+
+    if (key === 'z' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault(); // don't also trigger the browser's own undo
+      undo();
+      return;
+    }
+
+    if (key === 'backspace') {
+      event.preventDefault(); // don't also trigger the browser's back-navigation
+      clearGraph();
+    }
   };
 
   p.mousePressed = (event) => {
@@ -109,6 +151,7 @@ new p5((p) => {
     // not just by coordinate range.
     if (event.target !== canvasElt) return;
     if (!isInsideCanvas(p.mouseX, p.mouseY)) return;
+    if (!drawMode) return;
     dragStartPoint = snapPoint(p.mouseX, p.mouseY);
   };
 
@@ -159,9 +202,7 @@ new p5((p) => {
     const last = history.pop();
     if (!last) return;
 
-    for (const edge of last.newEdges) graph.removeEdge(edge.id);
-    for (const vertex of last.newVertices) graph.removeVertex(vertex.id);
-    for (const edge of last.removedEdges) graph.addEdgeRaw(edge.a, edge.b);
+    undoAction(graph, last);
 
     recomputeFaces();
     invalidateCombos();
@@ -249,6 +290,19 @@ new p5((p) => {
     }
   }
 
+  // Follows the pointer as a preview of where the next click/drag will
+  // land -- lighter/translucent than a real vertex, and colored green when
+  // it's currently sitting on an existing vertex (i.e. this click would
+  // connect rather than create).
+  function drawGhostVertex() {
+    if (!isInsideCanvas(p.mouseX, p.mouseY)) return;
+
+    const ghost = snapPoint(p.mouseX, p.mouseY);
+    p.noStroke();
+    p.fill(...(ghost.onVertex ? GHOST_SNAP_COLOR : GHOST_COLOR));
+    p.circle(ghost.x, ghost.y, VERTEX_DIAMETER);
+  }
+
   // The rubber-band line snaps its far end exactly the way a real drop would
   // (existing vertex first, then the grid, if one is active), so the preview
   // never lies about where the edge will land.
@@ -265,13 +319,16 @@ new p5((p) => {
 
   // Existing vertices win over the grid: connecting precisely to a vertex
   // that's slightly off-grid (e.g. one created by a crossing split) should
-  // never get dragged onto the nearest grid point instead.
+  // never get dragged onto the nearest grid point instead. `onVertex` tells
+  // callers (the ghost vertex) whether this landed on an existing vertex, so
+  // they can indicate "this click connects" distinctly from "this click
+  // starts something new."
   function snapPoint(x, y) {
     const vertexSnap = graph.findVertexNear(x, y, SNAP_RADIUS);
-    if (vertexSnap) return { x: vertexSnap.x, y: vertexSnap.y };
-    if (gridType === 'square') return nearestSquareGridPoint(x, y, gridSpacing);
-    if (gridType === 'isomorphic') return nearestIsomorphicGridPoint(x, y, gridSpacing);
-    return { x, y };
+    if (vertexSnap) return { x: vertexSnap.x, y: vertexSnap.y, onVertex: true };
+    if (gridType === 'square') return { ...nearestSquareGridPoint(x, y, gridSpacing), onVertex: false };
+    if (gridType === 'isomorphic') return { ...nearestIsomorphicGridPoint(x, y, gridSpacing), onVertex: false };
+    return { x, y, onVertex: false };
   }
 
   function nearestSquareGridPoint(x, y, spacing) {

@@ -20,6 +20,26 @@
       </div>
 
       <div id="menu-content">
+        <div class="panel-section">
+          <label class="switch-row">
+            <span>Draw Mode <span class="key-hint">D</span></span>
+            <span class="switch">
+              <input type="checkbox" id="draw-mode-checkbox" checked />
+              <span class="switch-track"></span>
+            </span>
+          </label>
+          <div class="control-row">
+            <button id="undo-btn" type="button" class="control control-with-hint">
+              <span>Undo</span>
+              <span class="key-hint" id="undo-key-hint">Ctrl+Z</span>
+            </button>
+            <button id="clear-btn" type="button" class="control control-with-hint">
+              <span>Clear</span>
+              <span class="key-hint">⌫</span>
+            </button>
+          </div>
+        </div>
+
         <details class="panel-section" open>
           <summary>Cells</summary>
           <ul id="cell-tally-list" class="tally-list"></ul>
@@ -30,14 +50,6 @@
           <button id="find-combos-btn" type="button" class="control control-primary">Find Combos</button>
           <p id="combo-status" class="status-text"></p>
           <ul id="combo-tally-list" class="tally-list"></ul>
-        </details>
-
-        <details class="panel-section" open>
-          <summary>Actions</summary>
-          <div class="control-row">
-            <button id="undo-btn" type="button" class="control">Undo</button>
-            <button id="clear-btn" type="button" class="control">Clear</button>
-          </div>
         </details>
 
         <details class="panel-section">

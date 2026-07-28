@@ -101,6 +101,23 @@ export function findCellIndexContaining(graph, cells, x, y) {
   return -1;
 }
 
+// A graph's connectivity as a Set of canonical "min-max" vertex-id-pair
+// strings, one per edge -- order-independent and, crucially, independent of
+// each edge's own id. Used to compare graph state before/after an undo:
+// `undoAction` restores a removed edge via `addEdgeRaw`, which creates a
+// brand-new edge id joining the same two vertices rather than resurrecting
+// the original id, so comparing raw edge-id sets would report a real,
+// correct undo as a mismatch. Vertex ids, by contrast, are stable across an
+// undo (a vertex is either still the same object or was removed entirely),
+// so callers can compare `graph.vertices` keys directly.
+export function edgeSignatures(graph) {
+  return new Set([...graph.edges.values()].map((edge) => edgeKey(edge.a, edge.b)));
+}
+
+function edgeKey(a, b) {
+  return a < b ? `${a}-${b}` : `${b}-${a}`;
+}
+
 function pointInPolygon(point, polygon) {
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {

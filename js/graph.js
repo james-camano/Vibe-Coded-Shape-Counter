@@ -227,6 +227,24 @@ export class Graph {
   }
 }
 
+// Reverses one action returned by `addEdgeWithSplitting` (or the UI's
+// isolated-vertex placement, which uses the same { newVertices, newEdges,
+// removedEdges } shape): deletes whatever the action added and restores
+// whatever it removed. Restoring an edge creates a fresh edge object (a new
+// id) between the same two vertices rather than resurrecting the original
+// id -- callers that need to compare graph state across an undo should
+// compare connectivity (which vertices an edge joins), not edge identity.
+//
+// This is the UI's Undo. It lives here, not in sketch.js, so it can be
+// exercised by the test suite without a DOM/p5 environment -- getting the
+// crossing-split reversal right (removedEdges) is exactly the kind of thing
+// that's easy to get subtly wrong, per graph.js's own splitting logic above.
+export function undoAction(graph, action) {
+  for (const edge of action.newEdges) graph.removeEdge(edge.id);
+  for (const vertex of action.newVertices) graph.removeVertex(vertex.id);
+  for (const edge of action.removedEdges) graph.addEdgeRaw(edge.a, edge.b);
+}
+
 export function distance(p, q) {
   return Math.hypot(p.x - q.x, p.y - q.y);
 }
