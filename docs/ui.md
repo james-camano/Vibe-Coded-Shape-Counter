@@ -34,6 +34,38 @@ vertex; once a vertex is placed it becomes the anchor.
 - Undo and Clear both reset the anchor to `null`, since either can remove the
   vertex the anchor was pointing at.
 
+## Edit Mode: dragging existing vertices
+
+Edit Mode is the complement of Draw Mode — the same toggle, off instead of
+on. It never creates a vertex or edge from a click on empty space; the only
+thing it does is let the user pick up an existing vertex and drag it, which
+can change the graph's topology (not just redraw the same shapes in a new
+position):
+
+- **Press on an existing vertex** to pick it up. The drag is purely a live
+  preview — the vertex (and, since edges are just lines between vertex
+  positions, every edge touching it) visually follows the cursor, snapped
+  the same way a normal drag snaps (existing vertex first, then the grid, if
+  one is active). The underlying graph is untouched until release.
+- **Releasing on empty space** commits the vertex to that position. Every
+  edge that was incident to it is re-threaded through the same
+  crossing/T-junction splitting `graph.js` already uses for normal drawing,
+  so a move that makes one of its edges cross another (or land on some other
+  edge's interior) splits exactly the way freshly drawing that edge would.
+- **Releasing on/near another existing vertex merges the two**: the dragged
+  vertex is deleted and its edges are re-pointed onto the target vertex
+  instead — except an edge that would become a **self-loop** (dragged onto
+  one of its own neighbors) or a **duplicate** (the target is already
+  connected to that neighbor) is dropped rather than recreated, per "delete
+  any edge that becomes coincident with another."
+- **Releasing off-canvas** (e.g. over the menu) abandons the drag: the
+  vertex snaps back to wherever it actually was, no graph change.
+- The tally table only updates once, on release/commit — not live during the
+  drag itself, so dragging stays smooth regardless of graph size.
+- Undo reverses a move exactly like any other edit: a plain move restores
+  the vertex's old position, a merge restores the deleted vertex (including
+  whatever it takes to reconnect its original edges).
+
 ## Keeping the drawing planar
 
 Every completed edge is checked against all existing edges for crossings. Each crossing splits **both** the new edge and the existing edge it crosses, inserting a new vertex at the intersection point. If the new edge crosses multiple existing edges, splits are applied in order along the new edge (sorted by parametric position), so the drawing is always a strict planar straight-line embedding — true crossings never persist in the underlying graph.
