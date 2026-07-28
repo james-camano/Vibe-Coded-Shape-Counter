@@ -45,15 +45,19 @@
         </div>
 
         <details class="panel-section" open>
-          <summary>Cells</summary>
-          <ul id="cell-tally-list" class="tally-list"></ul>
-        </details>
-
-        <details class="panel-section" open>
-          <summary>Combos</summary>
-          <button id="find-combos-btn" type="button" class="control control-primary">Find Combos</button>
+          <summary>Tally</summary>
           <p id="combo-status" class="status-text"></p>
-          <ul id="combo-tally-list" class="tally-list"></ul>
+          <table id="tally-table" class="tally-table">
+            <thead>
+              <tr>
+                <th scope="col"></th>
+                <th scope="col">Cells</th>
+                <th scope="col">Combos</th>
+                <th scope="col">Total</th>
+              </tr>
+            </thead>
+            <tbody id="tally-body"></tbody>
+          </table>
         </details>
 
         <details class="panel-section">

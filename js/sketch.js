@@ -20,15 +20,9 @@ const GHOST_SNAP_COLOR = [34, 170, 94, 200]; // green: this click will land on a
 
 const SHAPE_NAMES = {
   3: 'Triangle',
-  4: 'Quadrilateral',
+  4: 'Quad',
   5: 'Pentagon',
   6: 'Hexagon',
-  7: 'Heptagon',
-  8: 'Octagon',
-  9: 'Nonagon',
-  10: 'Decagon',
-  11: 'Hendecagon',
-  12: 'Dodecagon',
 };
 
 function shapeName(sides) {
@@ -38,6 +32,16 @@ function shapeName(sides) {
 new p5((p) => {
   let graph = new Graph();
   let latestCells = [];
+  // Every valid combo found by the last live recompute, each tagged with its
+  // own resulting `sides`, member cell indices, and traced boundary -- kept
+  // separate from `latestCells` so a "cell" cycle and a "combo" cycle stay
+  // distinguishable later (e.g. for rendering them differently).
+  let latestCombos = [];
+
+  // Side-count -> occurrence-count, one histogram per cycle kind, combined
+  // into the single Cells/Combos/Total tally table on every recompute.
+  let cellHistogram = {};
+  let comboHistogram = {};
 
   // One entry per completed user action (a finished drag, or a plain-click
   // vertex placement), so Undo can remove exactly what that action changed --
@@ -70,7 +74,7 @@ new p5((p) => {
   // vertex preview only shows while this is on.
   let drawMode = true;
 
-  let cellTallyList, comboTallyList, comboStatusEl, undoBtn, clearBtn, findCombosBtn;
+  let tallyBody, comboStatusEl, undoBtn, clearBtn;
   let gridSelect, gridSpacingSelect;
   let menuToggleBtn, menuContent;
   let drawModeCheckbox, drawModeHint, undoKeyHint;
@@ -82,12 +86,10 @@ new p5((p) => {
     canvas.parent('canvas-holder');
     canvasElt = canvas.elt;
 
-    cellTallyList = document.getElementById('cell-tally-list');
-    comboTallyList = document.getElementById('combo-tally-list');
+    tallyBody = document.getElementById('tally-body');
     comboStatusEl = document.getElementById('combo-status');
     undoBtn = document.getElementById('undo-btn');
     clearBtn = document.getElementById('clear-btn');
-    findCombosBtn = document.getElementById('find-combos-btn');
     gridSelect = document.getElementById('grid-select');
     gridSpacingSelect = document.getElementById('grid-spacing-select');
     menuToggleBtn = document.getElementById('menu-toggle-btn');
@@ -99,7 +101,6 @@ new p5((p) => {
 
     undoBtn.addEventListener('click', undo);
     clearBtn.addEventListener('click', clearGraph);
-    findCombosBtn.addEventListener('click', findCombos);
     gridSelect.addEventListener('change', () => {
       gridType = gridSelect.value;
     });
@@ -112,7 +113,7 @@ new p5((p) => {
     });
     setDrawMode(drawMode);
 
-    recomputeFaces();
+    recomputeAll();
   };
 
   p.windowResized = () => {
@@ -202,8 +203,7 @@ new p5((p) => {
       chainAnchor = placeIsolatedVertexIfEmpty(releasePoint);
     }
 
-    recomputeFaces();
-    invalidateCombos();
+    recomputeAll();
   };
 
   function isInsideCanvas(x, y) {
@@ -233,8 +233,7 @@ new p5((p) => {
     chainAnchor = null; // the anchor may be the very vertex this undo removes
     undoAction(graph, last);
 
-    recomputeFaces();
-    invalidateCombos();
+    recomputeAll();
   }
 
   function toggleMenu() {
@@ -248,60 +247,82 @@ new p5((p) => {
     graph = new Graph();
     history = [];
     chainAnchor = null;
+    recomputeAll();
+  }
+
+  // Runs after every completed user action (a finished drag, undo, or
+  // clear) -- both cells and combos are now live, recomputed together on
+  // every release rather than combos being a separate on-demand step.
+  function recomputeAll() {
     recomputeFaces();
-    invalidateCombos();
+    recomputeCombos();
+    renderTallyTable();
   }
 
   function recomputeFaces() {
     const { cells, histogram } = computeFaces(graph);
     latestCells = cells;
-    renderTally(cellTallyList, histogram);
+    cellHistogram = histogram;
   }
 
-  // Combo search is deliberately not live (see ui.md) -- it only runs when
-  // the button is clicked, against whatever cells were current as of the
-  // last live recompute.
-  function findCombos() {
+  // Combo search runs against whatever cells recomputeFaces just found.
+  // `latestCombos` keeps the actual merged cycles (not just the tally), each
+  // tagged with its own member cells and boundary -- separate from
+  // `latestCells` so a "cell" cycle and a "combo" cycle stay distinguishable
+  // for later use (e.g. rendering them differently).
+  function recomputeCombos() {
     const adjacency = buildFaceAdjacency(latestCells);
     const result = enumerateAndTally(latestCells, adjacency, COMBO_BUDGET_MS);
+    latestCombos = result.combos;
+    comboHistogram = result.histogram;
 
-    renderTally(comboTallyList, result.histogram);
     comboStatusEl.textContent = result.truncated
       ? `Stopped early after checking ${result.subsetsConsidered} combos -- results are partial.`
-      : `Checked ${result.subsetsConsidered} combos.`;
+      : '';
     comboStatusEl.classList.toggle('truncated', result.truncated);
   }
 
-  function invalidateCombos() {
-    comboStatusEl.textContent = '';
-    comboStatusEl.classList.remove('truncated');
-    renderTally(comboTallyList, {});
-  }
-
-  function renderTally(listElement, histogram) {
-    const sides = Object.keys(histogram)
+  // One row per side-count that appears in either histogram, each showing
+  // the cell count, combo count, and their sum -- the single merged tally
+  // the Cells/Combos panels used to show separately.
+  function renderTallyTable() {
+    const sides = [...new Set([...Object.keys(cellHistogram), ...Object.keys(comboHistogram)])]
       .map(Number)
       .sort((a, b) => a - b);
 
-    listElement.innerHTML = '';
+    tallyBody.innerHTML = '';
 
     if (sides.length === 0) {
-      const li = document.createElement('li');
-      li.className = 'tally-empty';
-      li.textContent = 'None yet';
-      listElement.appendChild(li);
+      const row = document.createElement('tr');
+      row.className = 'tally-empty';
+      const cell = document.createElement('td');
+      cell.textContent = 'None yet';
+      cell.colSpan = 4;
+      row.appendChild(cell);
+      tallyBody.appendChild(row);
       return;
     }
 
     for (const n of sides) {
-      const li = document.createElement('li');
-      const label = document.createElement('span');
-      label.textContent = shapeName(n);
-      const count = document.createElement('span');
-      count.textContent = histogram[n];
-      li.append(label, count);
-      listElement.appendChild(li);
+      const cellCount = cellHistogram[n] || 0;
+      const comboCount = comboHistogram[n] || 0;
+
+      const row = document.createElement('tr');
+      row.append(
+        tallyCell(shapeName(n)),
+        tallyCell(cellCount),
+        tallyCell(comboCount),
+        tallyCell(cellCount + comboCount, 'tally-total')
+      );
+      tallyBody.appendChild(row);
     }
+  }
+
+  function tallyCell(content, className) {
+    const cell = document.createElement('td');
+    cell.textContent = content;
+    if (className) cell.className = className;
+    return cell;
   }
 
   function drawGraph() {

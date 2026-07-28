@@ -173,7 +173,7 @@ export function testMerge(subsetIds, cells) {
     seenVertices.add(id);
   }
 
-  return { valid: true, sides: countGeometricSides(cycles[0].map((v) => v.point)) };
+  return { valid: true, sides: countGeometricSides(cycles[0].map((v) => v.point)), boundary: cycles[0] };
 }
 
 const COLLINEAR_EPSILON = 1e-9; // matches faces.js's AREA_EPSILON/ANGLE_EPSILON convention
@@ -240,6 +240,10 @@ function countGeometricSides(points) {
 export function enumerateAndTally(cells, faceAdjacency, budgetMs = DEFAULT_BUDGET_MS) {
   const cellCount = cells.length;
   const histogram = {};
+  // Every valid merge found, not just its tally -- the actual member cells
+  // and traced boundary, so callers can distinguish a "combo" cycle from a
+  // plain "cell" cycle later (e.g. to render them differently).
+  const combos = [];
   let subsetsConsidered = 0;
   let truncated = false;
 
@@ -260,6 +264,7 @@ export function enumerateAndTally(cells, faceAdjacency, budgetMs = DEFAULT_BUDGE
     const result = testMerge(subgraph, cells);
     if (result.valid) {
       histogram[result.sides] = (histogram[result.sides] || 0) + 1;
+      combos.push({ sides: result.sides, cellIndices: [...subgraph], boundary: result.boundary });
     }
   }
 
@@ -327,6 +332,7 @@ export function enumerateAndTally(cells, faceAdjacency, budgetMs = DEFAULT_BUDGE
 
   return {
     histogram,
+    combos,
     truncated,
     subsetsConsidered,
     elapsedMs: performance.now() - startTime,
