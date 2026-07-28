@@ -29,6 +29,27 @@ export function buildRegularPolygonGraph(n, radius = 10) {
   return { graph, vertices };
 }
 
+// Builds an outer triangle A(0,0)-B(4,0)-C(2,4) split into two smaller
+// triangles by a cevian from A to M, the midpoint of the DIAGONAL edge B-C
+// (deliberately not a horizontal/vertical edge). Used by the combos tests to
+// confirm the merged-region collinear-point-collapse fix isn't accidentally
+// axis-aligned-only: merging the two triangular cells back together cancels
+// edge A-M, and M -- sitting exactly on the straight line from B to C --
+// must collapse as a flat pass-through point, leaving the original triangle.
+export function buildDiagonalSplitTriangleGraph() {
+  const graph = new Graph();
+  const A = graph.addVertex(0, 0);
+  const B = graph.addVertex(4, 0);
+  const C = graph.addVertex(2, 4);
+  const M = graph.addVertex(3, 2); // midpoint of B-C
+  graph.addEdgeRaw(A.id, B.id);
+  graph.addEdgeRaw(B.id, M.id);
+  graph.addEdgeRaw(M.id, C.id);
+  graph.addEdgeRaw(C.id, A.id);
+  graph.addEdgeRaw(A.id, M.id);
+  return { graph, A, B, C, M };
+}
+
 // Builds a `cols` x `rows` grid of unit squares as a Graph (a (cols+1) x
 // (rows+1) lattice of points, with every horizontal/vertical grid edge).
 export function buildGridGraph(cols, rows) {

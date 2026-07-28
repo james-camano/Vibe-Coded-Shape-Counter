@@ -73,6 +73,30 @@ export function buildFaceAdjacency(cells) {
 // cycle that revisits a vertex means a pinch (verified achievable, but only
 // with a specific multi-cell construction -- see algorithms.md section 2;
 // a naive "L-tromino" example from an earlier draft turned out NOT to pinch).
+// Both checks run on the RAW traced vertex-id sequence, deliberately BEFORE
+// any geometric simplification -- they're purely topological properties
+// (how many boundary loops, does one revisit a vertex) that collinearity
+// never changes, so step 4 below can't affect their outcome either way.
+//
+// Step 4: side count. The two endpoints of a just-cancelled shared edge
+// remain in the traced boundary as flat, 180-degree pass-through points --
+// e.g. two merged unit squares keep the shared edge's endpoints as vertices,
+// even though a person looking at the screen sees a plain rectangle. Reusing
+// the raw edge count here would report that rectangle as a hexagon (this was
+// actually a deliberate, documented, and tested design decision at one
+// point -- see the old revision of algorithms.md section 2 -- reversed after
+// a real user found it counterintuitive). The reported `sides` is instead
+// the count of GENUINE corners: walk the validated cycle's actual (x, y)
+// points and count only vertices where the turn between the incoming and
+// outgoing edge is non-negligible (see `countGeometricSides` below).
+//
+// NOTE ON SCOPE: this geometric collapse applies only to merged (combo)
+// side-counts. `faces.js`'s live per-cell tally is NOT geometrically
+// simplified -- a single minimal face that happens to have a collinear
+// pass-through vertex on one side (e.g. from a T-junction) still reports its
+// raw vertex count. Deliberately scoped this way for now: the reported bug
+// was specifically about merged regions, and fixing the live tally too would
+// be a separate, broader change to `faces.js` itself.
 export function testMerge(subsetIds, cells) {
   const positionKey = (cellIndex, position) => `${cellIndex}:${position}`;
 
@@ -128,7 +152,8 @@ export function testMerge(subsetIds, cells) {
       do {
         const key = positionKey(current.cellIndex, current.position);
         visited.add(key);
-        vertexSequence.push(cells[current.cellIndex].boundary[current.position].from);
+        const halfEdge = cells[current.cellIndex].boundary[current.position];
+        vertexSequence.push({ id: halfEdge.from, point: halfEdge.fromPoint });
         current = mergedNext(current.cellIndex, current.position);
       } while (positionKey(current.cellIndex, current.position) !== startKey);
 
@@ -141,14 +166,63 @@ export function testMerge(subsetIds, cells) {
   }
 
   const seenVertices = new Set();
-  for (const vertexId of cycles[0]) {
-    if (seenVertices.has(vertexId)) {
+  for (const { id } of cycles[0]) {
+    if (seenVertices.has(id)) {
       return { valid: false, reason: 'pinch' };
     }
-    seenVertices.add(vertexId);
+    seenVertices.add(id);
   }
 
-  return { valid: true, sides: cycles[0].length };
+  return { valid: true, sides: countGeometricSides(cycles[0].map((v) => v.point)) };
+}
+
+const COLLINEAR_EPSILON = 1e-9; // matches faces.js's AREA_EPSILON/ANGLE_EPSILON convention
+
+// Counts genuine corners in a closed polygon given as points in cyclic
+// boundary order. A point counts as a corner only if the turn from its
+// incoming edge to its outgoing edge is non-negligible; a "flat" (180
+// degree) pass-through point -- where cancellation removed a shared edge but
+// left its endpoint on the boundary -- does not.
+//
+// `sinAngle` below is exactly sin(theta) for the turn at `curr` (the cross
+// product of the two edge vectors, normalized by their lengths), so this is
+// scale-invariant and doesn't need a different tolerance for a tiny merge
+// versus a huge one.
+//
+// Checked purely locally, against each vertex's own immediate RAW neighbors
+// -- never an already-collapsed neighbor -- which is sufficient even when
+// several consecutive points lie on the same straight run (e.g. 3+ cells
+// merged in a row): collinearity between any two vectors on one line holds
+// pairwise regardless of how many other points sit on that line, so no
+// cascading/iterative pass is needed.
+//
+// A valid `testMerge` result is always the boundary of >=2 unioned real,
+// positive-area planar cells, i.e. a genuine simple polygon enclosing
+// positive area -- which can never collapse to fewer than 3 corners (2 or
+// fewer corners is only possible for a degenerate doubled line, zero area).
+function countGeometricSides(points) {
+  const n = points.length;
+  let corners = 0;
+
+  for (let i = 0; i < n; i++) {
+    const prev = points[(i - 1 + n) % n];
+    const curr = points[i];
+    const next = points[(i + 1) % n];
+
+    const inX = curr.x - prev.x;
+    const inY = curr.y - prev.y;
+    const outX = next.x - curr.x;
+    const outY = next.y - curr.y;
+
+    const cross = inX * outY - inY * outX;
+    const inLength = Math.hypot(inX, inY);
+    const outLength = Math.hypot(outX, outY);
+    const sinAngle = cross / (inLength * outLength);
+
+    if (Math.abs(sinAngle) > COLLINEAR_EPSILON) corners++;
+  }
+
+  return corners;
 }
 
 // Enumerates every connected subset (size >= 2) of the face-adjacency graph

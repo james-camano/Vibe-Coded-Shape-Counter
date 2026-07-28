@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeFaces } from '../js/faces.js';
 import { buildFaceAdjacency, testMerge, enumerateAndTally } from '../js/combos.js';
-import { buildGridGraph, findCellIndexContaining } from './helpers.js';
+import {
+  buildGridGraph,
+  findCellIndexContaining,
+  buildDiagonalSplitTriangleGraph,
+} from './helpers.js';
 
 test('buildFaceAdjacency connects only cells that share an edge, not diagonal neighbors', () => {
   const { graph } = buildGridGraph(2, 2);
@@ -16,7 +20,15 @@ test('buildFaceAdjacency connects only cells that share an edge, not diagonal ne
   assert.ok(!adjacency[bl].includes(tr));
 });
 
-test('merging two adjacent unit squares gives a hexagon', () => {
+test('merging two adjacent unit squares gives a quadrilateral', () => {
+  // Bug fix: the shared edge's two endpoints (1,0) and (1,1) survive the
+  // cancellation/splicing step as boundary vertices (they're still corners of
+  // the individual cells being merged), but geometrically they're flat 180-
+  // degree pass-through points -- (0,0)->(1,0)->(2,0) is a straight line, and
+  // so is (2,1)->(1,1)->(0,1). A person looking at the screen sees a plain
+  // 2x1 rectangle, not a hexagon. `testMerge` must collapse both of those
+  // collinear points before reporting `sides`, leaving the true 4 corners:
+  // (0,0), (2,0), (2,1), (0,1).
   const { graph } = buildGridGraph(2, 2);
   const { cells } = computeFaces(graph);
 
@@ -25,15 +37,22 @@ test('merging two adjacent unit squares gives a hexagon', () => {
 
   const result = testMerge([bl, br], cells);
   assert.strictEqual(result.valid, true);
-  assert.strictEqual(result.sides, 6);
+  assert.strictEqual(result.sides, 4);
 });
 
-test('merging 3 of 4 cells in a 2x2 grid (an L-tromino) is a VALID octagon, not a pinch', () => {
+test('merging 3 of 4 cells in a 2x2 grid (an L-tromino) is a VALID hexagon, not a pinch', () => {
   // An earlier design draft assumed this pinches at the shared center vertex.
   // Hand-tracing showed it doesn't: excluding just one of the four cells
   // leaves the other three occupying a single contiguous angular arc at the
   // center vertex, so the merged boundary passes through it exactly once.
-  // See algorithms.md section 2 for the full derivation.
+  // See algorithms.md section 2 for the full derivation of validity.
+  //
+  // Side count: the raw traced boundary has 8 vertices, but two of them --
+  // (1,0), a flat pass-through between the bottom edge's two unit segments,
+  // and (0,1), a flat pass-through between the left edge's two unit segments
+  // -- are geometrically collinear with their neighbors, not real corners.
+  // Collapsing those two leaves the true L-shaped outline's 6 corners:
+  // (0,0), (2,0), (2,1), (1,1) [the reflex inner corner], (1,2), (0,2).
   const { graph } = buildGridGraph(2, 2);
   const { cells } = computeFaces(graph);
 
@@ -44,21 +63,84 @@ test('merging 3 of 4 cells in a 2x2 grid (an L-tromino) is a VALID octagon, not 
 
   const result = testMerge([bl, br, tl], cells);
   assert.strictEqual(result.valid, true);
-  assert.strictEqual(result.sides, 8);
+  assert.strictEqual(result.sides, 6);
 });
 
-test('merging all 4 cells of a 2x2 grid gives a combinatorial octagon (no collinear simplification)', () => {
+test('merging all 4 cells of a 2x2 grid collapses to a geometric quadrilateral', () => {
+  // Each side of the outer 2x2 square is split in two by a lattice vertex at
+  // its midpoint -- (1,0), (2,1), (1,2), (0,1) -- so the raw, un-simplified
+  // combinatorial boundary traced by cancellation/splicing is an 8-gon. But
+  // all four of those midpoints are flat 180-degree pass-through points, not
+  // real corners: the shape a person sees is just the outer square. The
+  // post-fix `sides` count reflects that visual/geometric reality (4), not
+  // the raw combinatorial edge count (8) -- collapsing runs of collinear
+  // points is exactly the bug fix this test now encodes.
   const { graph } = buildGridGraph(2, 2);
   const { cells } = computeFaces(graph);
   const allIndices = cells.map((_, i) => i);
 
   const result = testMerge(allIndices, cells);
   assert.strictEqual(result.valid, true);
-  // Each side of the outer 2x2 square is split in two by a lattice vertex at
-  // its midpoint, so the combinatorial boundary is an 8-gon, not a 4-gon --
-  // side count is always the combinatorial edge count, never a visually
-  // simplified count after merging collinear straight-through vertices.
-  assert.strictEqual(result.sides, 8);
+  assert.strictEqual(result.sides, 4);
+});
+
+test('BUG FIX regression: two merged unit squares report as a plain quadrilateral, not a hexagon', () => {
+  // Crisp, minimal, explicit regression test for the exact reported bug:
+  // merging two face-adjacent unit-grid cells across their shared edge must
+  // report the visually-obvious rectangle (4 sides), never the raw
+  // combinatorial hexagon (6) that includes the two flat shared-edge-endpoint
+  // pass-through vertices. Kept deliberately separate from the more detailed
+  // test above so there's always one unambiguous, obviously-named assertion
+  // of this exact bug report, independent of how the other test evolves.
+  const { graph } = buildGridGraph(2, 1);
+  const { cells } = computeFaces(graph);
+
+  const left = findCellIndexContaining(graph, cells, 0.5, 0.5);
+  const right = findCellIndexContaining(graph, cells, 1.5, 0.5);
+
+  const result = testMerge([left, right], cells);
+  assert.strictEqual(result.valid, true);
+  assert.strictEqual(result.sides, 4);
+});
+
+test('merging three cells in a row collapses TWO collinear points per side to a quadrilateral', () => {
+  // The 2x2 grid tests above only ever have a single pass-through point per
+  // side of the merged shape, so they can't catch a fix that only strips one
+  // collinear point per side and stops. A 1x3 row of unit cells merged
+  // together makes a 3x1 rectangle whose top and bottom sides each cross TWO
+  // interior lattice vertices -- bottom: (0,0)->(1,0)->(2,0)->(3,0), top:
+  // (3,1)->(2,1)->(1,1)->(0,1) -- both of which must collapse for each side,
+  // not just the first one encountered. Only 4 genuine corners survive:
+  // (0,0), (3,0), (3,1), (0,1).
+  const { graph } = buildGridGraph(3, 1);
+  const { cells } = computeFaces(graph);
+
+  const c0 = findCellIndexContaining(graph, cells, 0.5, 0.5);
+  const c1 = findCellIndexContaining(graph, cells, 1.5, 0.5);
+  const c2 = findCellIndexContaining(graph, cells, 2.5, 0.5);
+
+  const result = testMerge([c0, c1, c2], cells);
+  assert.strictEqual(result.valid, true);
+  assert.strictEqual(result.sides, 4);
+});
+
+test('merging across a non-axis-aligned shared edge still collapses the collinear midpoint', () => {
+  // Confirms the fix isn't accidentally axis-aligned-only. Built from an
+  // outer triangle A(0,0)-B(4,0)-C(2,4) split by a cevian from A to M(3,2),
+  // the midpoint of the DIAGONAL edge B-C (not a horizontal/vertical edge).
+  // Merging the two resulting triangular cells cancels the shared edge A-M,
+  // and the raw traced boundary is the 4-cycle A,B,M,C -- but M sits exactly
+  // on the straight line from B to C (both B->M and M->C are the direction
+  // vector (-1,2)), so it's a flat pass-through point, not a real corner.
+  // The correctly-collapsed result is the original triangle A,B,C (3 sides).
+  const { graph } = buildDiagonalSplitTriangleGraph();
+  const { cells } = computeFaces(graph);
+  assert.strictEqual(cells.length, 2, 'expected exactly the two triangular cells');
+
+  const allIndices = cells.map((_, i) => i);
+  const result = testMerge(allIndices, cells);
+  assert.strictEqual(result.valid, true);
+  assert.strictEqual(result.sides, 3);
 });
 
 test('a ring of cells around a deliberately-excluded center cell is rejected as a hole', () => {
@@ -107,6 +189,13 @@ test('enumerateAndTally finds all 9 connected combos in a 2x2 grid, correctly cl
   // edges), 4 connected trios (removing any one node from a 4-cycle leaves a
   // connected path), and 1 connected quad (all of them) = 9 total connected
   // subsets, none of which have holes at this small scale.
+  //
+  // Post-fix, geometric side counts (see the individual testMerge cases
+  // above for the full per-shape collinear-collapse derivation): each of the
+  // 4 pairs is a 2x1 rectangle (4 sides); each of the 4 trios is an
+  // L-tromino (6 sides); the 1 full quad is the outer 2x2 square (4 sides).
+  // So the 4-sided bucket gets the 4 pairs plus the 1 quad (5 total), and the
+  // 6-sided bucket gets the 4 L-trominoes.
   const { graph } = buildGridGraph(2, 2);
   const { cells } = computeFaces(graph);
   const adjacency = buildFaceAdjacency(cells);
@@ -115,7 +204,7 @@ test('enumerateAndTally finds all 9 connected combos in a 2x2 grid, correctly cl
 
   assert.strictEqual(result.truncated, false);
   assert.strictEqual(result.subsetsConsidered, 9);
-  assert.deepStrictEqual(result.histogram, { 6: 4, 8: 5 });
+  assert.deepStrictEqual(result.histogram, { 4: 5, 6: 4 });
 });
 
 test('enumerateAndTally truncates cleanly under a very small time budget on a large grid', () => {

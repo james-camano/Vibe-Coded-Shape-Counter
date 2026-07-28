@@ -52,11 +52,20 @@ export function computeFaces(graph) {
 
   const cells = candidates.map((cycle) => ({
     vertices: cycle.boundary.map((halfEdge) => halfEdge.from),
-    boundary: cycle.boundary.map((halfEdge) => ({
-      from: halfEdge.from,
-      to: halfEdge.to,
-      edgeId: halfEdge.edgeId,
-    })),
+    // `fromPoint` is a plain {x, y} copy (not a live reference into
+    // graph.vertices) so `cells` stays a fully decoupled, immutable
+    // snapshot -- combos.js needs actual coordinates to tell a merged
+    // region's genuine corners from flat collinear pass-through points, but
+    // still has zero dependency on graph.js itself.
+    boundary: cycle.boundary.map((halfEdge) => {
+      const point = graph.vertices.get(halfEdge.from);
+      return {
+        from: halfEdge.from,
+        to: halfEdge.to,
+        edgeId: halfEdge.edgeId,
+        fromPoint: { x: point.x, y: point.y },
+      };
+    }),
     sides: cycle.boundary.length,
   }));
 
