@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Planar Graph Shape Counter</title>
+<link rel="stylesheet" href="style.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+</head>
+<body>
+  <div id="app">
+    <div id="canvas-panel">
+      <h1 id="sketch-title">Shape Counter</h1>
+      <div id="canvas-holder"></div>
+    </div>
+    <div id="menu-panel">
+      <h2 id="menu-title">Menu</h2>
+
+      <section class="panel-section">
+        <h3>Cells</h3>
+        <ul id="cell-tally-list" class="tally-list"></ul>
+      </section>
+
+      <section class="panel-section">
+        <h3>Combos</h3>
+        <button id="find-combos-btn" type="button">Find Combos</button>
+        <p id="combo-status" class="status-text"></p>
+        <ul id="combo-tally-list" class="tally-list"></ul>
+      </section>
+
+      <section class="panel-section">
+        <button id="undo-btn" type="button">Undo</button>
+        <button id="clear-btn" type="button">Clear</button>
+      </section>
+    </div>
+  </div>
+  <script type="module" src="js/sketch.js"></script>
+</body>
+</html>
