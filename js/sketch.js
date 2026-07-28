@@ -49,11 +49,22 @@ new p5((p) => {
   // point when the drag completes. Null when no drag is in progress.
   let dragStartPoint = null;
 
+  // 'none' | 'square' | 'isomorphic'. Purely a drawing/snapping aid -- never
+  // touches the Graph model, so switching or resizing it never changes the
+  // drawn shapes.
+  let gridType = 'none';
+  let gridSpacing = 40;
+
   let cellTallyList, comboTallyList, comboStatusEl, undoBtn, clearBtn, findCombosBtn;
+  let gridSelect, gridSpacingSelect;
+  let menuToggleBtn, menuContent;
+
+  let canvasElt;
 
   p.setup = () => {
     const canvas = p.createCanvas(p.windowWidth, p.windowHeight);
     canvas.parent('canvas-holder');
+    canvasElt = canvas.elt;
 
     cellTallyList = document.getElementById('cell-tally-list');
     comboTallyList = document.getElementById('combo-tally-list');
@@ -61,10 +72,21 @@ new p5((p) => {
     undoBtn = document.getElementById('undo-btn');
     clearBtn = document.getElementById('clear-btn');
     findCombosBtn = document.getElementById('find-combos-btn');
+    gridSelect = document.getElementById('grid-select');
+    gridSpacingSelect = document.getElementById('grid-spacing-select');
+    menuToggleBtn = document.getElementById('menu-toggle-btn');
+    menuContent = document.getElementById('menu-content');
 
     undoBtn.addEventListener('click', undo);
     clearBtn.addEventListener('click', clearGraph);
     findCombosBtn.addEventListener('click', findCombos);
+    gridSelect.addEventListener('change', () => {
+      gridType = gridSelect.value;
+    });
+    gridSpacingSelect.addEventListener('change', () => {
+      gridSpacing = Number(gridSpacingSelect.value);
+    });
+    menuToggleBtn.addEventListener('click', toggleMenu);
 
     recomputeFaces();
   };
@@ -75,18 +97,30 @@ new p5((p) => {
 
   p.draw = () => {
     p.background(250);
+    drawGrid();
     drawGraph();
     if (dragStartPoint && p.mouseIsPressed) drawRubberBand();
   };
 
-  p.mousePressed = () => {
+  p.mousePressed = (event) => {
+    // The floating menu panel overlaps the canvas now that the canvas fills
+    // the whole window, and p5 listens for mouse events on the whole
+    // document -- so clicks on menu controls need to be excluded explicitly,
+    // not just by coordinate range.
+    if (event.target !== canvasElt) return;
     if (!isInsideCanvas(p.mouseX, p.mouseY)) return;
-    dragStartPoint = { x: p.mouseX, y: p.mouseY };
+    dragStartPoint = snapPoint(p.mouseX, p.mouseY);
   };
 
-  p.mouseReleased = () => {
+  p.mouseReleased = (event) => {
     if (!dragStartPoint) return;
-    const releasePoint = { x: p.mouseX, y: p.mouseY };
+    if (event.target !== canvasElt) {
+      // Released over the menu instead of the canvas: abandon the drag
+      // rather than dropping a vertex/edge underneath the panel.
+      dragStartPoint = null;
+      return;
+    }
+    const releasePoint = snapPoint(p.mouseX, p.mouseY);
     const dragDistance = distance(dragStartPoint, releasePoint);
 
     if (dragDistance < DRAG_CLICK_THRESHOLD) {
@@ -131,6 +165,13 @@ new p5((p) => {
 
     recomputeFaces();
     invalidateCombos();
+  }
+
+  function toggleMenu() {
+    const willExpand = menuContent.hidden;
+    menuContent.hidden = !willExpand;
+    menuToggleBtn.setAttribute('aria-expanded', String(willExpand));
+    menuToggleBtn.setAttribute('aria-label', willExpand ? 'Collapse menu' : 'Expand menu');
   }
 
   function clearGraph() {
@@ -208,11 +249,11 @@ new p5((p) => {
     }
   }
 
-  // The rubber-band line snaps its far end to any vertex within snap radius,
-  // giving the same visual feedback the real drop will actually use.
+  // The rubber-band line snaps its far end exactly the way a real drop would
+  // (existing vertex first, then the grid, if one is active), so the preview
+  // never lies about where the edge will land.
   function drawRubberBand() {
-    const snapped = graph.findVertexNear(p.mouseX, p.mouseY, SNAP_RADIUS);
-    const endPoint = snapped || { x: p.mouseX, y: p.mouseY };
+    const endPoint = snapPoint(p.mouseX, p.mouseY);
 
     p.push();
     p.stroke(150);
@@ -220,5 +261,105 @@ new p5((p) => {
     p.drawingContext.setLineDash([5, 5]);
     p.line(dragStartPoint.x, dragStartPoint.y, endPoint.x, endPoint.y);
     p.pop();
+  }
+
+  // Existing vertices win over the grid: connecting precisely to a vertex
+  // that's slightly off-grid (e.g. one created by a crossing split) should
+  // never get dragged onto the nearest grid point instead.
+  function snapPoint(x, y) {
+    const vertexSnap = graph.findVertexNear(x, y, SNAP_RADIUS);
+    if (vertexSnap) return { x: vertexSnap.x, y: vertexSnap.y };
+    if (gridType === 'square') return nearestSquareGridPoint(x, y, gridSpacing);
+    if (gridType === 'isomorphic') return nearestIsomorphicGridPoint(x, y, gridSpacing);
+    return { x, y };
+  }
+
+  function nearestSquareGridPoint(x, y, spacing) {
+    return {
+      x: Math.round(x / spacing) * spacing,
+      y: Math.round(y / spacing) * spacing,
+    };
+  }
+
+  // Isomorphic grid: a triangular lattice generated by basis vectors
+  // (spacing, 0) and (spacing/2, rowHeight), rowHeight = spacing*sqrt(3)/2,
+  // so every cell is an equilateral triangle with side length `spacing`.
+  // Nearest-point search on an oblique lattice isn't plain rounding of the
+  // (m, n) basis coordinates -- the four integer neighbors of the fractional
+  // (m, n) are checked directly in screen space instead.
+  function nearestIsomorphicGridPoint(x, y, spacing) {
+    const rowHeight = (spacing * Math.sqrt(3)) / 2;
+    const nFloat = y / rowHeight;
+    const n0 = Math.floor(nFloat);
+
+    let best = null;
+    let bestDistSq = Infinity;
+    for (const n of [n0, n0 + 1]) {
+      const mFloat = (x - (n * spacing) / 2) / spacing;
+      const m0 = Math.floor(mFloat);
+      for (const m of [m0, m0 + 1]) {
+        const px = m * spacing + (n * spacing) / 2;
+        const py = n * rowHeight;
+        const dx = px - x;
+        const dy = py - y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          best = { x: px, y: py };
+        }
+      }
+    }
+    return best;
+  }
+
+  function drawGrid() {
+    if (gridType === 'none') return;
+
+    p.push();
+    p.stroke(210);
+    p.strokeWeight(1);
+    p.drawingContext.setLineDash([2, 4]);
+
+    if (gridType === 'square') {
+      drawLineFamily(0, gridSpacing);
+      drawLineFamily(90, gridSpacing);
+    } else if (gridType === 'isomorphic') {
+      const rowHeight = (gridSpacing * Math.sqrt(3)) / 2;
+      drawLineFamily(0, rowHeight);
+      drawLineFamily(60, rowHeight);
+      drawLineFamily(120, rowHeight);
+    }
+
+    p.pop();
+  }
+
+  // Draws every line at `angleDeg`, spaced `perpSpacing` apart perpendicular
+  // to that angle, that could possibly cross the canvas. Shared by both grid
+  // styles: a square grid is just the 0deg/90deg families, and the
+  // isomorphic (triangular) grid is the 0/60/120deg families -- the three
+  // edge directions of a triangular lattice.
+  function drawLineFamily(angleDeg, perpSpacing) {
+    const angle = (angleDeg * Math.PI) / 180;
+    const dirX = Math.cos(angle);
+    const dirY = Math.sin(angle);
+    const normalX = -Math.sin(angle);
+    const normalY = Math.cos(angle);
+
+    const corners = [
+      { x: 0, y: 0 },
+      { x: p.width, y: 0 },
+      { x: 0, y: p.height },
+      { x: p.width, y: p.height },
+    ];
+    const projections = corners.map((c) => c.x * normalX + c.y * normalY);
+    const kMin = Math.floor(Math.min(...projections) / perpSpacing) - 1;
+    const kMax = Math.ceil(Math.max(...projections) / perpSpacing) + 1;
+
+    const reach = Math.hypot(p.width, p.height);
+    for (let k = kMin; k <= kMax; k++) {
+      const baseX = k * perpSpacing * normalX;
+      const baseY = k * perpSpacing * normalY;
+      p.line(baseX - dirX * reach, baseY - dirY * reach, baseX + dirX * reach, baseY + dirY * reach);
+    }
   }
 });

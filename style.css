@@ -58,11 +58,55 @@ html, body {
   z-index: 2;
 }
 
+#menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 #menu-title {
-  margin: 0 0 16px 0;
+  margin: 0;
   font-size: 1.2rem;
   font-weight: 600;
   color: #222;
+}
+
+#menu-toggle-btn {
+  appearance: none;
+  margin: 0;
+  padding: 4px;
+  border: none;
+  background: none;
+  color: #666;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+#menu-toggle-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+#menu-toggle-btn::before {
+  content: '▾';
+  font-size: 0.8rem;
+  display: inline-block;
+  transition: transform 0.15s ease;
+}
+
+#menu-toggle-btn[aria-expanded="false"]::before {
+  transform: rotate(-90deg);
+}
+
+#menu-content {
+  margin-top: 16px;
+}
+
+#menu-content[hidden] {
+  display: none;
 }
 
 .panel-section {
@@ -125,4 +169,59 @@ button {
 
 button:hover {
   background: #eee;
+}
+
+#advanced-details summary {
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #444;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+
+#advanced-details summary::-webkit-details-marker {
+  display: none;
+}
+
+#advanced-details summary::before {
+  content: '▸';
+  display: inline-block;
+  font-size: 0.75rem;
+  color: #666;
+  transition: transform 0.15s ease;
+}
+
+#advanced-details[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.advanced-content {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-group label {
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.field-group select {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
 }
