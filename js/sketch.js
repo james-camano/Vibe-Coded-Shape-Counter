@@ -197,10 +197,15 @@ new p5((p) => {
       chainAnchor = releasePoint.onVertex
         ? null
         : graph.findVertexNear(releasePoint.x, releasePoint.y, SNAP_RADIUS);
+    } else if (releasePoint.onVertex) {
+      // ui.md (i): landing on an existing vertex while unanchored selects it
+      // as the anchor -- no vertex/edge is created yet, but the next
+      // click/drag can now draw a new edge incident to it.
+      chainAnchor = graph.findVertexNear(releasePoint.x, releasePoint.y, SNAP_RADIUS);
     } else {
-      // ui.md (i): no anchor yet, so this just places a lone vertex, which
-      // then becomes the anchor for the next action.
-      chainAnchor = placeIsolatedVertexIfEmpty(releasePoint);
+      // ui.md (i): no anchor yet and nothing existing here, so this just
+      // places a lone vertex, which becomes the anchor for the next action.
+      chainAnchor = placeIsolatedVertex(releasePoint);
     }
 
     recomputeAll();
@@ -210,11 +215,7 @@ new p5((p) => {
     return x >= 0 && x <= p.width && y >= 0 && y <= p.height;
   }
 
-  // Returns the placed (or already-existing) vertex, or null if the point
-  // landed on an existing vertex and nothing changed -- callers use the
-  // return value to decide whether a new chain anchor was established.
-  function placeIsolatedVertexIfEmpty(point) {
-    if (graph.findVertexNear(point.x, point.y, SNAP_RADIUS)) return null; // clicked an existing vertex: no-op
+  function placeIsolatedVertex(point) {
     const vertex = graph.addVertex(point.x, point.y);
     history.push({ newVertices: [vertex], newEdges: [], removedEdges: [] });
     return vertex;

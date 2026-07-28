@@ -78,7 +78,13 @@ html, body {
   pointer-events: none;
 }
 
-#menu-panel {
+/* Shared floating-card look for every top-level panel stacked in #top-panel
+   (Menu, Tally, ...) -- each is its own box, so adding a future panel is
+   just another instance of this class rather than a new one-off layout.
+   `flex: 1 1 auto` + `min-height: 0` let panels shrink and scroll
+   internally (rather than overflow the viewport) if the stack ever exceeds
+   #top-panel's max-height together. */
+.floating-panel {
   flex: 1 1 auto;
   min-height: 0;
   box-sizing: border-box;
@@ -98,11 +104,18 @@ html, body {
   gap: var(--space-2);
 }
 
-#menu-title {
+.panel-title {
   margin: 0;
   font-size: 1.2rem;
   font-weight: 600;
   color: var(--color-ink);
+}
+
+/* Tally has no separate collapsible content wrapper (unlike #menu-content,
+   whose own margin-top spaces it from #menu-header), so the heading itself
+   carries the spacing down to the table below it. */
+#tally-title {
+  margin-bottom: var(--space-4);
 }
 
 #menu-toggle-btn {

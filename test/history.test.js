@@ -41,7 +41,7 @@ test('undoing an isolated vertex placement returns to an empty graph', () => {
   const graph = new Graph();
   const vertex = graph.addVertex(5, 5);
   // Matches exactly what the UI pushes for a plain click on empty space (see
-  // sketch.js's placeIsolatedVertexIfEmpty): no edges involved at all.
+  // sketch.js's placeIsolatedVertex): no edges involved at all.
   const action = { newVertices: [vertex], newEdges: [], removedEdges: [] };
 
   assert.strictEqual(graph.vertices.size, 1);
