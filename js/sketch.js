@@ -8,12 +8,11 @@
 // global mode (which looks for `window.setup`, `window.draw`, etc.) would
 // never find them.
 
-import { Graph, distance, undoAction } from './graph.js';
+import { Graph, undoAction } from './graph.js';
 import { computeFaces } from './faces.js';
 import { buildFaceAdjacency, enumerateAndTally } from './combos.js';
 
 const SNAP_RADIUS = 5;
-const DRAG_CLICK_THRESHOLD = 5; // matches the snap radius, per ui.md
 const COMBO_BUDGET_MS = 500;
 const VERTEX_DIAMETER = 8;
 const GHOST_COLOR = [30, 120]; // translucent version of the real-vertex fill (30)
@@ -46,10 +45,19 @@ new p5((p) => {
   // just the brand-new vertices/edges. See ui.md's Undo spec.
   let history = [];
 
-  // Tracks an in-progress drag: the raw screen point where the mouse went
-  // down, used both for the click-vs-drag distance check and as the "from"
-  // point when the drag completes. Null when no drag is in progress.
-  let dragStartPoint = null;
+  // The vertex the next click/drag connects FROM (pen-tool-style chaining).
+  // Null means the next action just places a lone vertex, per ui.md's
+  // drawing-model states (i)/(ii)/(iii): null -> "place a vertex" (i); once
+  // that vertex is placed it becomes the anchor, entering "hold-and-drag
+  // connects from here" (ii); pressing M or landing on an existing vertex
+  // clears the anchor, returning to (i).
+  let chainAnchor = null;
+
+  // True between a qualifying mousePressed and its mouseReleased, purely so
+  // the rubber-band preview knows whether a drag is actually in progress
+  // (as opposed to `p.mouseIsPressed`, which doesn't know if the press
+  // started on the canvas rather than the menu).
+  let isDragging = false;
 
   // 'none' | 'square' | 'isomorphic'. Purely a drawing/snapping aid -- never
   // touches the Graph model, so switching or resizing it never changes the
@@ -65,7 +73,7 @@ new p5((p) => {
   let cellTallyList, comboTallyList, comboStatusEl, undoBtn, clearBtn, findCombosBtn;
   let gridSelect, gridSpacingSelect;
   let menuToggleBtn, menuContent;
-  let drawModeCheckbox, undoKeyHint;
+  let drawModeCheckbox, drawModeHint, undoKeyHint;
 
   let canvasElt;
 
@@ -85,6 +93,7 @@ new p5((p) => {
     menuToggleBtn = document.getElementById('menu-toggle-btn');
     menuContent = document.getElementById('menu-content');
     drawModeCheckbox = document.getElementById('draw-mode-checkbox');
+    drawModeHint = document.getElementById('draw-mode-hint');
     undoKeyHint = document.getElementById('undo-key-hint');
     undoKeyHint.textContent = /Mac|iPod|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
 
@@ -99,9 +108,9 @@ new p5((p) => {
     });
     menuToggleBtn.addEventListener('click', toggleMenu);
     drawModeCheckbox.addEventListener('change', () => {
-      drawMode = drawModeCheckbox.checked;
+      setDrawMode(drawModeCheckbox.checked);
     });
-    drawModeCheckbox.checked = drawMode;
+    setDrawMode(drawMode);
 
     recomputeFaces();
   };
@@ -115,7 +124,7 @@ new p5((p) => {
     drawGrid();
     drawGraph();
     if (drawMode) drawGhostVertex();
-    if (dragStartPoint && p.mouseIsPressed) drawRubberBand();
+    if (drawMode && chainAnchor && isDragging) drawRubberBand();
   };
 
   p.keyPressed = (event) => {
@@ -127,8 +136,12 @@ new p5((p) => {
     const key = event.key.toLowerCase();
 
     if (key === 'd') {
-      drawMode = !drawMode;
-      drawModeCheckbox.checked = drawMode;
+      setDrawMode(!drawMode);
+      return;
+    }
+
+    if (key === 'm') {
+      chainAnchor = null; // ui.md (ii): break the chain, next action places a lone vertex
       return;
     }
 
@@ -152,26 +165,22 @@ new p5((p) => {
     if (event.target !== canvasElt) return;
     if (!isInsideCanvas(p.mouseX, p.mouseY)) return;
     if (!drawMode) return;
-    dragStartPoint = snapPoint(p.mouseX, p.mouseY);
+    isDragging = true;
   };
 
   p.mouseReleased = (event) => {
-    if (!dragStartPoint) return;
-    if (event.target !== canvasElt) {
-      // Released over the menu instead of the canvas: abandon the drag
-      // rather than dropping a vertex/edge underneath the panel.
-      dragStartPoint = null;
-      return;
-    }
-    const releasePoint = snapPoint(p.mouseX, p.mouseY);
-    const dragDistance = distance(dragStartPoint, releasePoint);
+    if (!isDragging) return;
+    isDragging = false;
+    if (event.target !== canvasElt) return; // released over the menu: abandon
 
-    if (dragDistance < DRAG_CLICK_THRESHOLD) {
-      placeIsolatedVertexIfEmpty(dragStartPoint);
-    } else {
+    const releasePoint = snapPoint(p.mouseX, p.mouseY);
+
+    if (chainAnchor) {
+      // ui.md (ii): hold-and-drag connects from the anchor to wherever this
+      // release lands, regardless of where the press started.
       const result = graph.addEdgeWithSplitting(
-        dragStartPoint.x,
-        dragStartPoint.y,
+        chainAnchor.x,
+        chainAnchor.y,
         releasePoint.x,
         releasePoint.y,
         SNAP_RADIUS
@@ -181,9 +190,18 @@ new p5((p) => {
       if (changedAnything) {
         history.push(result);
       }
+
+      // ui.md (iii): landing on an already-existing vertex ends the chain;
+      // otherwise the point this release just placed becomes the new anchor.
+      chainAnchor = releasePoint.onVertex
+        ? null
+        : graph.findVertexNear(releasePoint.x, releasePoint.y, SNAP_RADIUS);
+    } else {
+      // ui.md (i): no anchor yet, so this just places a lone vertex, which
+      // then becomes the anchor for the next action.
+      chainAnchor = placeIsolatedVertexIfEmpty(releasePoint);
     }
 
-    dragStartPoint = null;
     recomputeFaces();
     invalidateCombos();
   };
@@ -192,16 +210,27 @@ new p5((p) => {
     return x >= 0 && x <= p.width && y >= 0 && y <= p.height;
   }
 
+  // Returns the placed (or already-existing) vertex, or null if the point
+  // landed on an existing vertex and nothing changed -- callers use the
+  // return value to decide whether a new chain anchor was established.
   function placeIsolatedVertexIfEmpty(point) {
-    if (graph.findVertexNear(point.x, point.y, SNAP_RADIUS)) return; // clicked an existing vertex: no-op
+    if (graph.findVertexNear(point.x, point.y, SNAP_RADIUS)) return null; // clicked an existing vertex: no-op
     const vertex = graph.addVertex(point.x, point.y);
     history.push({ newVertices: [vertex], newEdges: [], removedEdges: [] });
+    return vertex;
+  }
+
+  function setDrawMode(value) {
+    drawMode = value;
+    drawModeCheckbox.checked = value;
+    drawModeHint.hidden = !value;
   }
 
   function undo() {
     const last = history.pop();
     if (!last) return;
 
+    chainAnchor = null; // the anchor may be the very vertex this undo removes
     undoAction(graph, last);
 
     recomputeFaces();
@@ -218,6 +247,7 @@ new p5((p) => {
   function clearGraph() {
     graph = new Graph();
     history = [];
+    chainAnchor = null;
     recomputeFaces();
     invalidateCombos();
   }
@@ -303,9 +333,10 @@ new p5((p) => {
     p.circle(ghost.x, ghost.y, VERTEX_DIAMETER);
   }
 
-  // The rubber-band line snaps its far end exactly the way a real drop would
-  // (existing vertex first, then the grid, if one is active), so the preview
-  // never lies about where the edge will land.
+  // The rubber-band line runs from the current chain anchor (not the press
+  // location -- see ui.md (ii)) and snaps its far end exactly the way a real
+  // drop would (existing vertex first, then the grid, if one is active), so
+  // the preview never lies about where the edge will land.
   function drawRubberBand() {
     const endPoint = snapPoint(p.mouseX, p.mouseY);
 
@@ -313,7 +344,7 @@ new p5((p) => {
     p.stroke(150);
     p.strokeWeight(1.5);
     p.drawingContext.setLineDash([5, 5]);
-    p.line(dragStartPoint.x, dragStartPoint.y, endPoint.x, endPoint.y);
+    p.line(chainAnchor.x, chainAnchor.y, endPoint.x, endPoint.y);
     p.pop();
   }
 

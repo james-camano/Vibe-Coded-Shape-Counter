@@ -50,10 +50,21 @@ html, body {
   display: block;
 }
 
-#sketch-title {
+#top-panel {
   position: absolute;
   top: 20px;
   left: 20px;
+  width: 260px;
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  z-index: 2;
+}
+
+#sketch-title {
+  flex-shrink: 0;
+  box-sizing: border-box;
   margin: 0;
   padding: 10px 18px;
   font-size: 1.4rem;
@@ -65,15 +76,11 @@ html, body {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-float);
   pointer-events: none;
-  z-index: 1;
 }
 
 #menu-panel {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  width: 260px;
-  max-height: calc(100vh - 40px);
+  flex: 1 1 auto;
+  min-height: 0;
   box-sizing: border-box;
   padding: 18px 20px;
   background: var(--color-surface);
@@ -82,7 +89,6 @@ html, body {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-float);
   overflow-y: auto;
-  z-index: 2;
 }
 
 #menu-header {

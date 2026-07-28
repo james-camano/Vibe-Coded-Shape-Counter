@@ -1,13 +1,29 @@
 # User Interface
 
-## Drawing model: drag-to-connect with snapping
+## Drawing model: pen-tool-style chaining with snapping
 
-- **Click-drag from a vertex** draws an edge. A rubber-band line follows the cursor during the drag, snapping to any existing vertex it comes within the snap radius of.
-- **Releasing on/near an existing vertex** (within snap radius) connects to that vertex.
-- **Releasing on empty space** creates a new vertex at the release point and connects to it.
-- **A plain click (no drag) on empty space** drops an isolated vertex — no edge.
-- **Snap radius**: ~5px around a vertex, used both for "does this drag start near a vertex" and "does this drag end near a vertex."
-- **Drag-vs-click threshold**: a mouse-down/mouse-up pair with movement below a small threshold (matching the snap radius, ~5px) is treated as a plain click, not a zero-length drag.
+Drawing is a small state machine over a **chain anchor** — the vertex the next
+click/drag connects from. `null` means the next action just places a lone
+vertex; once a vertex is placed it becomes the anchor.
+
+- **(i) No anchor**: the next click/drag simply places a vertex at wherever
+  the mouse is released — no edge. That vertex becomes the new anchor.
+- **(ii) An anchor exists**: hold-and-drag is the default, like the pen tool
+  in InDesign — press anywhere (not necessarily on the anchor) and release
+  anywhere; an edge is drawn from the anchor to the release point, snapping
+  to an existing vertex within the snap radius, or to the grid if one is
+  active, or else creating a new vertex there. The release point becomes the
+  new anchor, so drawing continues as a connected chain without needing to
+  start each drag precisely on the previous point.
+- **(iii) Landing on an existing vertex** while in (ii) connects to it and
+  then clears the anchor, returning to (i) — connecting into other geometry
+  is a natural place to end a chain.
+- **Pressing "M"** clears the anchor at any time, returning to (i) for the
+  next action (e.g. to start an unconnected new vertex without lifting a
+  finger off the chain you were just drawing).
+- **Snap radius**: ~5px around a vertex, used for both ends of a drag.
+- Undo and Clear both reset the anchor to `null`, since either can remove the
+  vertex the anchor was pointing at.
 
 ## Keeping the drawing planar
 
