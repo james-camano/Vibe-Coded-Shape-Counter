@@ -52,7 +52,7 @@ new p5((p) => {
   let cellTallyList, comboTallyList, comboStatusEl, undoBtn, clearBtn, findCombosBtn;
 
   p.setup = () => {
-    const canvas = p.createCanvas(p.windowWidth * 0.75, p.windowHeight);
+    const canvas = p.createCanvas(p.windowWidth, p.windowHeight);
     canvas.parent('canvas-holder');
 
     cellTallyList = document.getElementById('cell-tally-list');
@@ -70,7 +70,7 @@ new p5((p) => {
   };
 
   p.windowResized = () => {
-    p.resizeCanvas(p.windowWidth * 0.75, p.windowHeight);
+    p.resizeCanvas(p.windowWidth, p.windowHeight);
   };
 
   p.draw = () => {
