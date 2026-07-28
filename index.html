@@ -20,48 +20,47 @@
       </div>
 
       <div id="menu-content">
-        <section class="panel-section">
-          <h3>Cells</h3>
+        <details class="panel-section" open>
+          <summary>Cells</summary>
           <ul id="cell-tally-list" class="tally-list"></ul>
-        </section>
+        </details>
 
-        <section class="panel-section">
-          <h3>Combos</h3>
-          <button id="find-combos-btn" type="button">Find Combos</button>
+        <details class="panel-section" open>
+          <summary>Combos</summary>
+          <button id="find-combos-btn" type="button" class="control control-primary">Find Combos</button>
           <p id="combo-status" class="status-text"></p>
           <ul id="combo-tally-list" class="tally-list"></ul>
-        </section>
+        </details>
 
-        <section class="panel-section">
-          <button id="undo-btn" type="button">Undo</button>
-          <button id="clear-btn" type="button">Clear</button>
-        </section>
+        <details class="panel-section" open>
+          <summary>Actions</summary>
+          <div class="control-row">
+            <button id="undo-btn" type="button" class="control">Undo</button>
+            <button id="clear-btn" type="button" class="control">Clear</button>
+          </div>
+        </details>
 
-        <section class="panel-section">
-          <details id="advanced-details">
-            <summary>Advanced</summary>
-            <div class="advanced-content">
-              <div class="field-group">
-                <label for="grid-select">Grid</label>
-                <select id="grid-select">
-                  <option value="none" selected>None</option>
-                  <option value="square">Square</option>
-                  <option value="isomorphic">Isomorphic</option>
-                </select>
-              </div>
-              <div class="field-group">
-                <label for="grid-spacing-select">Line spacing</label>
-                <select id="grid-spacing-select">
-                  <option value="20">20 px</option>
-                  <option value="30">30 px</option>
-                  <option value="40" selected>40 px</option>
-                  <option value="60">60 px</option>
-                  <option value="80">80 px</option>
-                </select>
-              </div>
-            </div>
-          </details>
-        </section>
+        <details class="panel-section">
+          <summary>Grid</summary>
+          <div class="field-group">
+            <label for="grid-select">Type</label>
+            <select id="grid-select" class="control">
+              <option value="none" selected>None</option>
+              <option value="square">Square</option>
+              <option value="isomorphic">Isomorphic</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="grid-spacing-select">Line spacing</label>
+            <select id="grid-spacing-select" class="control">
+              <option value="20">20 px</option>
+              <option value="30">30 px</option>
+              <option value="40" selected>40 px</option>
+              <option value="60">60 px</option>
+              <option value="80">80 px</option>
+            </select>
+          </div>
+        </details>
       </div>
     </div>
   </div>
