@@ -203,6 +203,63 @@ test('a run of collinear points on one side of a triangle still collapses to a t
   assert.deepStrictEqual(histogram, { 3: 1 });
 });
 
+test('three collinear points placed via chained draw-mode clicks (addEdgeWithSplitting) collapse to a triangle, not a pentagon', () => {
+  // The literal draw-mode reproduction of the original bug report: a user
+  // pen-tool-chains three clicks in a straight line (no crossing or
+  // T-junction involved at all -- this is just how sketch.js calls
+  // addEdgeWithSplitting for each successive chain link), then closes the
+  // shape. Confirms the fix holds through the actual draw-mode entry point,
+  // not just via addEdgeRaw-built test graphs.
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 0, 4, 0); // A -> P1 (chain link 1)
+  graph.addEdgeWithSplitting(4, 0, 8, 0); // P1 -> P2 (chain link 2, collinear with the first)
+  graph.addEdgeWithSplitting(8, 0, 4, 8); // P2 -> B (turns to close the triangle)
+  graph.addEdgeWithSplitting(4, 8, 0, 0); // B -> A (closes it)
+
+  const { histogram } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 3: 1 });
+});
+
+test('a draw-mode vertex-edge T-junction from a pendant spur leaves the shape it splits a clean quadrilateral', () => {
+  // Draw a square through the real draw-mode entry point, then draw a
+  // SEPARATE edge (not chained) whose far endpoint lands exactly on the
+  // square's top edge interior -- a genuine T-junction ("vertex-edge
+  // intersection"), splitting that edge into two collinear halves. The spur
+  // itself is a dead-end (degree-1) edge from the graph's perspective, so
+  // stripBridgeDetours removes it from the square's traced boundary, but the
+  // T-junction vertex itself remains as a flat pass-through on the top edge
+  // -- exactly the shape of the original bug, reached via a real T-junction
+  // split instead of a hand-placed collinear vertex.
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 0, 10, 0); // top
+  graph.addEdgeWithSplitting(10, 0, 10, 10); // right
+  graph.addEdgeWithSplitting(10, 10, 0, 10); // bottom
+  graph.addEdgeWithSplitting(0, 10, 0, 0); // left
+
+  graph.addEdgeWithSplitting(5, -10, 5, 0); // pendant spur landing on the top edge's midpoint
+
+  const { histogram } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 4: 1 });
+});
+
+test('BUG FIX regression: a draw-mode T-junction within tolerance but not exactly on the line does not spuriously add a side', () => {
+  // End-to-end version of the graph.test.js snapping regression, through
+  // computeFaces: a T-junction endpoint 5e-7 units off the crossed edge's
+  // line (well inside graph.js's own T-junction tolerance) used to leave a
+  // tiny-but-real kink that geometry.js's tighter collinearity check would
+  // NOT collapse -- reporting {5:1} instead of {4:1}. Confirmed via
+  // addEdgeWithSplitting, not by hand-injecting coordinates.
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 0, 1000, 0);
+  graph.addEdgeWithSplitting(1000, 0, 1000, 100);
+  graph.addEdgeWithSplitting(1000, 100, 0, 100);
+  graph.addEdgeWithSplitting(0, 100, 0, 0);
+  graph.addEdgeWithSplitting(500, 5e-7, 500, 50);
+
+  const { histogram } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 4: 1 });
+});
+
 test('a collinear midpoint on a non-axis-aligned side of a single cell still collapses', () => {
   // Confirms the per-cell fix isn't accidentally axis-aligned-only, mirroring
   // combos.test.js's equivalent check for merged regions.
