@@ -22,7 +22,12 @@ test('distance computes euclidean distance', () => {
 });
 
 test('segSegIntersection finds the crossing point of two segments', () => {
-  const hit = segSegIntersection({ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }, { x: 10, y: 0 });
+  const hit = segSegIntersection(
+    { x: 0, y: 0 },
+    { x: 10, y: 10 },
+    { x: 0, y: 10 },
+    { x: 10, y: 0 }
+  );
   assert.ok(hit);
   assert.ok(Math.abs(hit.point.x - 5) < 1e-9);
   assert.ok(Math.abs(hit.point.y - 5) < 1e-9);
@@ -162,6 +167,125 @@ test('addEdgeWithSplitting reports the original edges removed by a crossing spli
 
   assert.strictEqual(removedEdges.length, 1);
   assert.strictEqual(removedEdges[0].id, originalDiagonal.id);
+});
+
+test('9.2: two long, nearly-parallel edges crossing at a shallow angle are still detected and split', () => {
+  // docs/test-cases.md section 9.2. The two edges differ in slope by only
+  // ~0.04/1000 ~= 2.3 degrees (endpoints 20 units apart in y over a
+  // 1000-unit run), crossing near the canvas middle at (500, 510). A shallow
+  // crossing angle shrinks the denominator in segSegIntersection's cross
+  // product, so this specifically stresses that the fixed INTERSECTION_EPSILON
+  // (1e-9) doesn't reject a real, still-well-defined crossing as "parallel."
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 500, 1000, 520, 0.1); // slopes up slightly
+  const result = graph.addEdgeWithSplitting(0, 520, 1000, 500, 0.1); // slopes down slightly, crosses near x=500
+
+  // 4 corner vertices + 1 crossing vertex; each original edge split in two.
+  assert.strictEqual(graph.vertices.size, 5);
+  assert.strictEqual(graph.edges.size, 4);
+  assert.strictEqual(
+    result.removedEdges.length,
+    1,
+    'the first edge should have been split by the crossing'
+  );
+
+  const crossingVertex = graph.findVertexNear(500, 510, 1);
+  assert.ok(crossingVertex, 'a vertex should exist near the shallow crossing point (500, 510)');
+  assert.strictEqual(graph.neighbors(crossingVertex.id).length, 4);
+});
+
+test('9.3: near-miss -- two long, nearly-collinear segments with a constant perpendicular offset never cross', () => {
+  // docs/test-cases.md section 9.3, the false-positive counterpart to 9.2:
+  // two segments that are almost parallel AND almost collinear, but offset by
+  // a constant 20 units, so they never actually intersect no matter how far
+  // they're extended within their own length. Confirms the detector doesn't
+  // fire just because two segments are "close" along most of their length.
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 500, 1000, 500.02, 0.1);
+  const result = graph.addEdgeWithSplitting(0, 520, 1000, 520.02, 0.1);
+
+  assert.strictEqual(
+    result.newVertices.length,
+    2,
+    'both endpoints of the second edge are new -- no snapping, no splitting'
+  );
+  assert.strictEqual(
+    result.removedEdges.length,
+    0,
+    'nothing should have been split: there is no real crossing'
+  );
+  assert.strictEqual(graph.vertices.size, 4);
+  assert.strictEqual(graph.edges.size, 2, 'two separate, unconnected edges');
+});
+
+test('9.4: endpoint separations of 4px, 5px, and 6px are handled consistently against the 5px default snap radius', () => {
+  // docs/test-cases.md section 9.4. findVertexNear's own cutoff is `d <=
+  // radius` (see graph.js), so a separation exactly AT the default radius (5)
+  // must still snap, same as one comfortably inside it (4); only a separation
+  // past the radius (6) should resolve as a genuinely distinct new vertex.
+  // Getting this boundary backwards (or fuzzy) would leave near-duplicate
+  // vertices a fraction of a pixel apart, corrupting later face tracing.
+  for (const sep of [4, 5, 6]) {
+    const graph = new Graph();
+    const a = graph.addVertex(0, 0);
+    const { newVertices } = graph.addEdgeWithSplitting(sep, 0, 100, 100); // default 5px radius, no override
+    const shouldSnap = sep <= 5;
+    assert.strictEqual(
+      newVertices.length,
+      shouldSnap ? 1 : 2,
+      `sep=${sep}: expected ${shouldSnap ? 'the near endpoint to snap to the existing vertex' : 'both endpoints to be new'}`
+    );
+    if (shouldSnap) {
+      assert.ok(graph.hasEdgeBetween(a.id, newVertices[0].id));
+    }
+  }
+});
+
+test('9.5: a drag below the snap-radius threshold is a no-op click; a drag past it is a normal short edge', () => {
+  // docs/test-cases.md section 9.5. There's no separate "click vs. drag"
+  // concept in graph.js itself -- sketch.js just calls addEdgeWithSplitting
+  // with the press and release points either way -- so the effective
+  // threshold IS the default 5px snap radius: a release within it of the
+  // press point snaps back to the same (start) vertex addEdgeWithSplitting
+  // just created, which is the "both endpoints resolved to the same vertex"
+  // degenerate case, leaving an isolated vertex and no edge. A release past
+  // it resolves to a genuinely separate second vertex, producing a real edge.
+  for (const dragLength of [2, 3, 6, 7]) {
+    const graph = new Graph();
+    const result = graph.addEdgeWithSplitting(0, 0, dragLength, 0);
+    const isClick = dragLength < 5;
+    assert.strictEqual(
+      result.newEdges.length,
+      isClick ? 0 : 1,
+      `dragLength=${dragLength}: expected ${isClick ? 'no edge (click)' : 'one short edge (drag)'}`
+    );
+    assert.strictEqual(graph.vertices.size, isClick ? 1 : 2);
+  }
+});
+
+test('9.7: a ~1000-unit edge and a ~3-unit edge crossing it are both split correctly in the same graph', () => {
+  // docs/test-cases.md section 9.7 (mixed-scale drawing): confirms the fixed,
+  // absolute (not scale-relative) snap/intersection tolerances behave
+  // consistently when one edge in the drawing is ~300x longer than another.
+  // An explicit small snap radius keeps the short edge's own two endpoints
+  // (3 units apart) from snapping to EACH OTHER under the library's much
+  // larger 5px default, which would turn this into a degenerate no-op instead
+  // of the crossing this case is meant to exercise.
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 0, 1000, 0, 0.1); // the long edge
+  const result = graph.addEdgeWithSplitting(500, -1.5, 500, 1.5, 0.1); // the short edge, crossing it at (500, 0)
+
+  assert.strictEqual(graph.vertices.size, 5, '4 endpoints + 1 crossing vertex');
+  assert.strictEqual(
+    graph.edges.size,
+    4,
+    'both the long and short edge split in two by the crossing'
+  );
+  assert.strictEqual(result.removedEdges.length, 1, 'the long edge was split');
+
+  const crossingVertex = graph.findVertexNear(500, 0, 0.5);
+  assert.ok(crossingVertex, 'a vertex should exist exactly at the crossing point (500, 0)');
+  assert.strictEqual(graph.neighbors(crossingVertex.id).length, 4);
 });
 
 test('removeVertex deletes a vertex and every edge still touching it', () => {

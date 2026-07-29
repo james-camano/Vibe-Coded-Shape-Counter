@@ -11,6 +11,23 @@
 // a single traced cell's boundary, `combos.js` for a merged group of cells'
 // boundary -- see algorithms.md section 1 (per-cell) and section 2 (combos)
 // for the worked examples and history behind this.
+//
+// `pointInPolygon` lives here for the same reason: it used to be copy-pasted
+// identically into `faces.js` (production, for the nested-component
+// containment check) and `test/helpers.js` (test-only, for locating a cell
+// by a point inside it) -- a real DRY violation, not just a stylistic one,
+// since a future fix to the ray-casting edge cases would otherwise have to
+// be applied twice by hand. Both callers already depend on this module for
+// `countGeometricSides`, so this is the path of least new coupling rather
+// than standing up a third shared module.
+//
+// This is one of three homes for pure geometry in `js/` -- graph.js (segment
+// intersection/collinearity, for planar-drawing correctness) and grid.js
+// (lattice snapping, for the drawing-aid grid) are the other two, and none of
+// the three imports another. That's a deliberate call, not an accident --
+// see graph.js's header for the full reasoning (each serves a different
+// caller with different needs, the same principle behind this module not
+// merging into faces.js or combos.js).
 
 export const COLLINEAR_EPSILON = 1e-9;
 
@@ -56,4 +73,22 @@ export function countGeometricSides(points, epsilon = COLLINEAR_EPSILON) {
   }
 
   return corners;
+}
+
+// Standard ray-casting point-in-polygon test: casts a ray in the +x
+// direction from `point` and counts how many polygon edges it crosses,
+// toggling `inside` on each crossing. `polygon` is an array of {x, y}
+// points in boundary order (winding direction doesn't matter here, unlike
+// `countGeometricSides`'s cross-product sign).
+export function pointInPolygon(point, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const vi = polygon[i];
+    const vj = polygon[j];
+    const straddlesRay = vi.y > point.y !== vj.y > point.y;
+    if (!straddlesRay) continue;
+    const xAtIntersection = ((vj.x - vi.x) * (point.y - vi.y)) / (vj.y - vi.y) + vi.x;
+    if (point.x < xAtIntersection) inside = !inside;
+  }
+  return inside;
 }

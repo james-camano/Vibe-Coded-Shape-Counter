@@ -46,7 +46,11 @@ test('a plain move updates the vertex position and leaves face topology intact',
 
   assert.strictEqual(graph.vertices.get(C.id).x, 12);
   assert.strictEqual(graph.vertices.get(C.id).y, 12);
-  assert.deepStrictEqual(computeFaces(graph).histogram, { 4: 1 }, 'still a single quadrilateral after the move');
+  assert.deepStrictEqual(
+    computeFaces(graph).histogram,
+    { 4: 1 },
+    'still a single quadrilateral after the move'
+  );
   assert.deepStrictEqual(result.movedVertices, [{ id: C.id, fromX: 10, fromY: 10 }]);
   assert.strictEqual(result.removedVertices.length, 0);
 });
@@ -73,7 +77,11 @@ test('a plain move that introduces a new crossing splits both edges at the inter
   assert.strictEqual(graph.vertices.size, 5);
   assert.strictEqual(graph.edges.size, 4);
   assert.strictEqual(result.newVertices.length, 1);
-  assert.strictEqual(result.removedEdges.length, 2, 'the original A-N and the original C-D both got removed');
+  assert.strictEqual(
+    result.removedEdges.length,
+    2,
+    'the original A-N and the original C-D both got removed'
+  );
 
   const crossingVertex = graph.findVertexNear(5, 10, 0.5);
   assert.ok(crossingVertex, 'a vertex should exist at the crossing point (5, 10)');
@@ -135,7 +143,11 @@ test('a plain move that creates a T-junction (moved vertex has an existing neigh
   // which would otherwise tie against the library's default 5px radius.
   graph.moveVertex(V.id, 5, 0, 0.1);
 
-  assert.strictEqual(graph.vertices.size, 4, '(0,0),(10,0),(5,0),(5,30) -- no new vertex needed, V itself is the junction');
+  assert.strictEqual(
+    graph.vertices.size,
+    4,
+    '(0,0),(10,0),(5,0),(5,30) -- no new vertex needed, V itself is the junction'
+  );
   assert.strictEqual(graph.edges.size, 3, 'base edge split into 2, plus the still-intact V-W edge');
   assert.deepStrictEqual(new Set(graph.neighbors(V.id)), new Set([C.id, D.id, W.id]));
 });
@@ -152,7 +164,11 @@ test('a plain move onto an edge interior creates a T-junction even when the move
   graph.addEdgeRaw(C.id, D.id);
   const V = graph.addVertex(100, 100); // isolated: no edges at all
 
-  assert.strictEqual(graph.neighbors(V.id).length, 0, 'sanity check: V really is isolated before the move');
+  assert.strictEqual(
+    graph.neighbors(V.id).length,
+    0,
+    'sanity check: V really is isolated before the move'
+  );
 
   const result = graph.moveVertex(V.id, 5, 0, 0.1);
 
@@ -160,7 +176,11 @@ test('a plain move onto an edge interior creates a T-junction even when the move
   assert.strictEqual(graph.edges.size, 2, 'the base edge split into C-V and V-D');
   assert.deepStrictEqual(new Set(graph.neighbors(V.id)), new Set([C.id, D.id]));
   assert.strictEqual(result.newVertices.length, 0);
-  assert.strictEqual(result.removedEdges.length, 1, 'the original C-D edge was removed by the split');
+  assert.strictEqual(
+    result.removedEdges.length,
+    1,
+    'the original C-D edge was removed by the split'
+  );
 });
 
 test('merging a vertex onto an existing different vertex absorbs it and re-points its edges', () => {
@@ -178,13 +198,16 @@ test('merging a vertex onto an existing different vertex absorbs it and re-point
 
   assert.strictEqual(graph.vertices.has(A.id), false, 'A was absorbed');
   assert.strictEqual(graph.vertices.size, 3);
-  assert.ok(graph.hasEdgeBetween(T.id, N1.id), 'A\'s former neighbor now connects to the merge target');
-  assert.ok(graph.hasEdgeBetween(T.id, N2.id), 'the target\'s own pre-existing edge is untouched');
+  assert.ok(
+    graph.hasEdgeBetween(T.id, N1.id),
+    "A's former neighbor now connects to the merge target"
+  );
+  assert.ok(graph.hasEdgeBetween(T.id, N2.id), "the target's own pre-existing edge is untouched");
   assert.strictEqual(result.survivor.id, T.id);
   assert.deepStrictEqual(result.removedVertices, [{ id: A.id, x: 0, y: 0 }]);
 });
 
-test('merging onto one of the vertex\'s own neighbors drops that edge as a self-loop, but transfers the rest', () => {
+test("merging onto one of the vertex's own neighbors drops that edge as a self-loop, but transfers the rest", () => {
   const graph = new Graph();
   const A = graph.addVertex(0, 0);
   const B = graph.addVertex(10, 0); // merge target AND A's existing neighbor
@@ -195,8 +218,12 @@ test('merging onto one of the vertex\'s own neighbors drops that edge as a self-
   graph.moveVertex(A.id, 9, 1, 5); // drag A onto B
 
   assert.strictEqual(graph.vertices.size, 2, 'A absorbed into B');
-  assert.strictEqual(graph.edges.size, 1, 'only B-E survives -- A-B was never recreated as a self-loop');
-  assert.ok(graph.hasEdgeBetween(B.id, E.id), 'A\'s OTHER edge correctly transferred to B');
+  assert.strictEqual(
+    graph.edges.size,
+    1,
+    'only B-E survives -- A-B was never recreated as a self-loop'
+  );
+  assert.ok(graph.hasEdgeBetween(B.id, E.id), "A's OTHER edge correctly transferred to B");
   assert.strictEqual(graph.hasEdgeBetween(B.id, B.id), false);
 });
 
@@ -213,7 +240,11 @@ test('merging where a reconnected edge would duplicate an existing one drops it,
   graph.moveVertex(A.id, 19, 1, 5); // drag A onto T
 
   assert.strictEqual(graph.vertices.size, 3, 'A absorbed into T');
-  assert.strictEqual(graph.edges.size, 2, 'T-C (untouched original) and T-D (newly reconnected) -- not two T-C edges');
+  assert.strictEqual(
+    graph.edges.size,
+    2,
+    'T-C (untouched original) and T-D (newly reconnected) -- not two T-C edges'
+  );
   assert.ok(graph.hasEdgeBetween(T.id, C.id));
   assert.ok(graph.hasEdgeBetween(T.id, D.id));
 
@@ -240,7 +271,11 @@ test('merging can simultaneously drop a self-loop edge, drop a duplicate edge, a
   graph.moveVertex(A.id, 19, 1, 5);
 
   assert.strictEqual(graph.vertices.size, 3);
-  assert.strictEqual(graph.edges.size, 2, 'only T-C (original) and T-D (transferred) should remain');
+  assert.strictEqual(
+    graph.edges.size,
+    2,
+    'only T-C (original) and T-D (transferred) should remain'
+  );
   assert.ok(graph.hasEdgeBetween(T.id, C.id));
   assert.ok(graph.hasEdgeBetween(T.id, D.id));
   assert.strictEqual(graph.hasEdgeBetween(T.id, T.id), false);
@@ -260,7 +295,11 @@ test('merging an isolated vertex (zero incident edges) onto an existing vertex m
   assert.strictEqual(graph.edges.size, 1);
   assert.strictEqual(result.newEdges.length, 0, 'nothing needed reconnecting');
   assert.strictEqual(result.removedEdges.length, 0, 'A had no edges to remove in the first place');
-  assert.strictEqual([...graph.edges.values()][0].id, originalEdge.id, 'T-N is the SAME edge object, never touched');
+  assert.strictEqual(
+    [...graph.edges.values()][0].id,
+    originalEdge.id,
+    'T-N is the SAME edge object, never touched'
+  );
 });
 
 test('a no-op move (target equals current position) leaves the graph untouched and returns the fully-empty shape', () => {
@@ -285,7 +324,7 @@ test('a no-op move (target equals current position) leaves the graph untouched a
   assert.strictEqual([...graph.edges.values()][0].id, edge.id);
 });
 
-test('findVertexNear\'s excludeId parameter excludes that vertex, changing which vertex is found', () => {
+test("findVertexNear's excludeId parameter excludes that vertex, changing which vertex is found", () => {
   const graph = new Graph();
   const V = graph.addVertex(10, 10);
   const B = graph.addVertex(12, 10); // 2 units from V, still within a radius-5 search
@@ -317,13 +356,21 @@ test('undoing a plain move restores the exact original position and connectivity
   const edgesBefore = edgeSignatures(graph);
 
   const action = graph.moveVertex(A.id, 5, 20, 5); // triggers a crossing split, per the earlier test
-  assert.strictEqual(graph.vertices.size, 5, 'sanity check: the move really did add a crossing vertex');
+  assert.strictEqual(
+    graph.vertices.size,
+    5,
+    'sanity check: the move really did add a crossing vertex'
+  );
 
   undoAction(graph, action);
 
-  assert.deepStrictEqual(new Set(graph.vertices.keys()), verticesBefore, 'vertex set restored exactly, crossing vertex gone');
+  assert.deepStrictEqual(
+    new Set(graph.vertices.keys()),
+    verticesBefore,
+    'vertex set restored exactly, crossing vertex gone'
+  );
   assert.deepStrictEqual(edgeSignatures(graph), edgesBefore, 'connectivity restored exactly');
-  assert.strictEqual(graph.vertices.get(A.id).x, 5, 'A\'s position reverted');
+  assert.strictEqual(graph.vertices.get(A.id).x, 5, "A's position reverted");
   assert.strictEqual(graph.vertices.get(A.id).y, 0);
 });
 
@@ -352,21 +399,53 @@ test('undoing a merge restores the deleted vertex as a fresh object and tears do
 
   // Confirm the test is actually exercising a crossing during the merge's
   // own reconnection, not silently passing on a coincidentally clean layout.
-  assert.strictEqual(action.newVertices.length, 1, 'the T-D reconnection crossed P-Q and created a split vertex');
-  assert.strictEqual(graph.vertices.size, 6, 'A removed, one crossing vertex added -- net unchanged count');
-  assert.strictEqual(graph.edges.size, 5, 'T-N untouched, plus T-X, X-D, P-X, X-Q from the crossing split');
+  assert.strictEqual(
+    action.newVertices.length,
+    1,
+    'the T-D reconnection crossed P-Q and created a split vertex'
+  );
+  assert.strictEqual(
+    graph.vertices.size,
+    6,
+    'A removed, one crossing vertex added -- net unchanged count'
+  );
+  assert.strictEqual(
+    graph.edges.size,
+    5,
+    'T-N untouched, plus T-X, X-D, P-X, X-Q from the crossing split'
+  );
 
   undoAction(graph, action);
 
-  assert.deepStrictEqual(new Set(graph.vertices.keys()), verticesBefore, 'vertex set restored exactly, including A back and the crossing vertex gone');
-  assert.deepStrictEqual(edgeSignatures(graph), edgesBefore, 'P-Q restored as ONE edge, not left as two split halves');
+  assert.deepStrictEqual(
+    new Set(graph.vertices.keys()),
+    verticesBefore,
+    'vertex set restored exactly, including A back and the crossing vertex gone'
+  );
+  assert.deepStrictEqual(
+    edgeSignatures(graph),
+    edgesBefore,
+    'P-Q restored as ONE edge, not left as two split halves'
+  );
 
   const restoredA = graph.vertices.get(A.id);
   assert.ok(restoredA, 'A exists again');
-  assert.notStrictEqual(restoredA, originalARef, '_restoreVertex creates a NEW object, not the original reference');
-  assert.deepStrictEqual(restoredA, { id: A.id, x: 0, y: 0 }, 'restored at the right id and original position');
-  assert.ok(graph.hasEdgeBetween(A.id, D.id), 'A\'s original edge restored');
-  assert.strictEqual(graph.hasEdgeBetween(T.id, D.id), false, 'the merge\'s reconnected T-D edge was torn down, not left behind');
+  assert.notStrictEqual(
+    restoredA,
+    originalARef,
+    '_restoreVertex creates a NEW object, not the original reference'
+  );
+  assert.deepStrictEqual(
+    restoredA,
+    { id: A.id, x: 0, y: 0 },
+    'restored at the right id and original position'
+  );
+  assert.ok(graph.hasEdgeBetween(A.id, D.id), "A's original edge restored");
+  assert.strictEqual(
+    graph.hasEdgeBetween(T.id, D.id),
+    false,
+    "the merge's reconnected T-D edge was torn down, not left behind"
+  );
 });
 
 test('end-to-end: a moveVertex merge that splits two squares into a bowtie of two triangles tallies correctly through computeFaces/combos', () => {
@@ -388,7 +467,11 @@ test('end-to-end: a moveVertex merge that splits two squares into a bowtie of tw
   graph.addEdgeRaw(E.id, F.id);
   graph.addEdgeRaw(F.id, C.id);
 
-  assert.deepStrictEqual(computeFaces(graph).histogram, { 4: 2 }, 'two unit squares before the edit');
+  assert.deepStrictEqual(
+    computeFaces(graph).histogram,
+    { 4: 2 },
+    'two unit squares before the edit'
+  );
 
   // Drag B directly onto C (B is C's own neighbor via the shared edge, so
   // that edge is dropped as a self-loop). B's other two neighbors (A and E)
@@ -400,7 +483,11 @@ test('end-to-end: a moveVertex merge that splits two squares into a bowtie of tw
   const result = graph.moveVertex(B.id, C.x, C.y, 5);
   assert.strictEqual(result.survivor.id, C.id);
   assert.strictEqual(graph.vertices.size, 5, 'A, C, D, E, F -- B absorbed');
-  assert.strictEqual(graph.edges.size, 6, 'two triangles worth of edges: D-A/A-C/C-D and C-E/E-F/F-C');
+  assert.strictEqual(
+    graph.edges.size,
+    6,
+    'two triangles worth of edges: D-A/A-C/C-D and C-E/E-F/F-C'
+  );
 
   // This is the exact recompute the live UI runs on every drag release: feed
   // the post-move graph straight through computeFaces, then combos.
@@ -409,10 +496,18 @@ test('end-to-end: a moveVertex merge that splits two squares into a bowtie of tw
   assert.strictEqual(cells.length, 2);
 
   const adjacency = buildFaceAdjacency(cells);
-  assert.deepStrictEqual(adjacency, [[], []], 'the triangles share only a vertex, not an edge, so they are not face-adjacent');
+  assert.deepStrictEqual(
+    adjacency,
+    [[], []],
+    'the triangles share only a vertex, not an edge, so they are not face-adjacent'
+  );
 
   const tally = enumerateAndTally(cells, adjacency, 1000);
-  assert.deepStrictEqual(tally.histogram, {}, 'no valid combos: nothing is face-adjacent to merge with');
+  assert.deepStrictEqual(
+    tally.histogram,
+    {},
+    'no valid combos: nothing is face-adjacent to merge with'
+  );
   assert.strictEqual(tally.subsetsConsidered, 0);
 });
 
@@ -433,7 +528,11 @@ test('moving a high-degree (4-way) vertex re-threads every incident edge with no
   assert.strictEqual(graph.vertices.size, 5, 'no new vertices -- just a reposition');
   assert.strictEqual(graph.edges.size, 4, 'no edges gained or lost');
   assert.strictEqual(result.newVertices.length, 0);
-  assert.strictEqual(result.removedEdges.length, 4, 'all 4 original spokes came down to be re-threaded');
+  assert.strictEqual(
+    result.removedEdges.length,
+    4,
+    'all 4 original spokes came down to be re-threaded'
+  );
   assert.strictEqual(result.newEdges.length, 4, 'and all 4 were rebuilt from the new position');
   assert.deepStrictEqual(new Set(graph.neighbors(center.id)), new Set([n.id, s.id, e.id, w.id]));
   assert.strictEqual(graph.vertices.get(center.id).x, 12);

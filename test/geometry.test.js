@@ -91,8 +91,16 @@ test('an explicit epsilon parameter can loosen or tighten what counts as "flat"'
     { x: 20, y: 10 },
     { x: 0, y: 10 },
   ];
-  assert.strictEqual(countGeometricSides(points, 0.05), 5, 'epsilon tighter than the turn: still a corner');
-  assert.strictEqual(countGeometricSides(points, 0.2), 4, 'epsilon looser than the turn: now treated as flat');
+  assert.strictEqual(
+    countGeometricSides(points, 0.05),
+    5,
+    'epsilon tighter than the turn: still a corner'
+  );
+  assert.strictEqual(
+    countGeometricSides(points, 0.2),
+    4,
+    'epsilon looser than the turn: now treated as flat'
+  );
 });
 
 test('the default epsilon is tight enough that ordinary hand-drawn angles are never accidentally collapsed', () => {

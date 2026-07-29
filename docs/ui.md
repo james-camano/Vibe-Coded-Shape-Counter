@@ -74,15 +74,15 @@ This has a real consequence worth remembering when testing: drawing the classic 
 
 ## Live stats: cell tally
 
-Updated after every edge is added (cheap — full face recompute at a few hundred vertices/edges is milliseconds). Shows counts per polygon type: triangle, quadrilateral, pentagon, hexagon, etc.
+Recomputed after every completed action (a finished drag, a vertex move, an undo, or a clear) — cheap enough to run every time, since a full face recompute at a few hundred vertices/edges is milliseconds. Shows counts per polygon type: triangle, quadrilateral, pentagon, hexagon, etc.
 
 ## Live stats: combo tally
 
-Recomputed alongside the cell tally after every completed action (a finished drag, undo, or clear) — no separate button. The combo search (connected-subset enumeration over the face-adjacency graph) is combinatorially expensive in the worst case, so it still runs under a soft time budget; if it doesn't finish, the panel shows a **partial/truncated indicator** rather than freezing the UI or silently under-reporting without saying so. Results are tallied by resulting side-count, same categories as the live cell panel.
+Recomputed alongside the cell tally after every completed action (a finished drag, a vertex move, an undo, or a clear) — no separate button. The combo search (connected-subset enumeration over the face-adjacency graph) is combinatorially expensive in the worst case, so it still runs under a soft time budget; if it doesn't finish, the panel shows a **partial/truncated indicator** rather than freezing the UI or silently under-reporting without saying so. Results are tallied by resulting side-count, same categories as the live cell panel.
 
 Internally, each valid merge found is kept as its own record (member cell indices, resulting side count, and traced boundary) rather than only a tally count, separately from the cell list -- so a "cell" cycle and a "combo" cycle remain distinguishable for later use (e.g. rendering them differently).
 
 ## Other controls
 
-- **Undo** — removes the most recently added vertex/edge (or the most recent drag operation as a unit, including any crossing-splits it triggered).
+- **Undo** — reverses the most recent completed action as a unit: a Draw Mode drag (the vertex/edge it added, plus any crossing-splits it triggered), or an Edit Mode vertex move/merge (see above).
 - **Clear** — resets the whole graph.
