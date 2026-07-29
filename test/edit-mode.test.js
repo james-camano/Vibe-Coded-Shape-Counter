@@ -80,6 +80,48 @@ test('a plain move that introduces a new crossing splits both edges at the inter
   assert.strictEqual(graph.neighbors(crossingVertex.id).length, 4, 'connects to C, D, A, and N');
 });
 
+test('dragging an isolated vertex to create an edit-mode T-junction leaves the split shape a clean quadrilateral', () => {
+  // Edit-mode counterpart to the draw-mode pendant-spur test in
+  // faces.test.js: a vertex that starts elsewhere on the canvas is dragged
+  // (moveVertex) onto a square's top edge interior. This is the "vertex
+  // dragged onto another edge's interior" T-junction case moveVertex's own
+  // header comment describes -- the isolated vertex has zero incident edges
+  // going in, so nothing it's attached to survives to matter, but the
+  // T-junction split it triggers on arrival must still leave the square a
+  // clean 4-gon, not a 5-gon with a spurious extra side at the drop point.
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 0, 10, 0); // top
+  graph.addEdgeWithSplitting(10, 0, 10, 10); // right
+  graph.addEdgeWithSplitting(10, 10, 0, 10); // bottom
+  graph.addEdgeWithSplitting(0, 10, 0, 0); // left
+  const dropped = graph.addVertex(100, 100); // isolated, far from the square
+
+  graph.moveVertex(dropped.id, 5, 0, 0.1); // drag onto the top edge's midpoint
+
+  const { histogram } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 4: 1 });
+});
+
+test('BUG FIX regression: an edit-mode T-junction within tolerance but not exactly on the line does not spuriously add a side', () => {
+  // Edit-mode counterpart to the same regression in faces.test.js: dragging
+  // a vertex to within graph.js's T-junction tolerance (1e-6) of an existing
+  // edge's line, but not exactly onto it, used to leave a tiny-but-real kink
+  // that geometry.js's tighter collinearity check (1e-9) would NOT collapse.
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 0, 1000, 0);
+  graph.addEdgeWithSplitting(1000, 0, 1000, 100);
+  graph.addEdgeWithSplitting(1000, 100, 0, 100);
+  graph.addEdgeWithSplitting(0, 100, 0, 0);
+  const pendant = graph.addVertex(500, 50);
+  const anchor = graph.addVertex(500, 40);
+  graph.addEdgeRaw(pendant.id, anchor.id);
+
+  graph.moveVertex(pendant.id, 500, 5e-7, 5); // drag onto the base edge's interior, 5e-7 off its line
+
+  const { histogram } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 4: 1 });
+});
+
 test('a plain move that creates a T-junction (moved vertex has an existing neighbor) splits the crossed edge', () => {
   const graph = new Graph();
   const C = graph.addVertex(0, 0);

@@ -323,6 +323,39 @@ export class Graph {
       const p1 = this.vertices.get(edge.a);
       const p2 = this.vertices.get(edge.b);
       if (pointOnSegmentInterior(vertex, p1, p2, COINCIDENT_VERTEX_EPSILON)) {
+        // `pointOnSegmentInterior` is a TOLERANCE check (within
+        // COINCIDENT_VERTEX_EPSILON of the line), not an exact-collinearity
+        // one -- `vertex` itself might sit up to that epsilon off the true
+        // line through p1-p2. Left as-is, that tiny offset can make the two
+        // resulting split edges fail faces.js/combos.js's much tighter
+        // geometric-corner check (geometry.js's COLLINEAR_EPSILON), which
+        // would report a spurious extra side for what both this check and
+        // the user's eye agree is a straight T-junction. Snapping the
+        // vertex exactly onto the line closes that gap at its root, rather
+        // than trying to loosen the corner-check epsilon to compensate --
+        // see algorithms.md section 4 for why a looser epsilon there can't
+        // fully cover this (the gap widens, not narrows, near an edge's own
+        // endpoint). Safe to mutate in place: `vertex` is either a
+        // brand-new vertex resolved this same call, or the vertex a
+        // moveVertex drag just repositioned -- either way this is its
+        // first and only finalized position for this operation, and the
+        // shift is bounded by COINCIDENT_VERTEX_EPSILON (imperceptible).
+        //
+        // Known simplification, deliberately not handled: if `vertex` is
+        // simultaneously within tolerance of TWO DIFFERENT edges' lines at
+        // once, each qualifying edge snaps it in turn, so the LAST one
+        // (iteration order over `this.edges`) wins and can retroactively
+        // undo an earlier snap's exact collinearity. Confirmed only reachable
+        // by hand-crafting two edges within ~1e-6 units of each other and an
+        // explicit near-zero snapRadius override -- the default snapRadius
+        // (5) already merges anything that close under ordinary use, so this
+        // is a deeper, even-less-reachable variant of the single-T-junction
+        // gap above, not worth the added complexity of resolving multiple
+        // simultaneous snaps.
+        const onLine = projectOntoLine(vertex, p1, p2);
+        vertex.x = onLine.x;
+        vertex.y = onLine.y;
+
         this.removeEdge(edge.id);
         removedEdges.push(edge);
         const first = this.addEdgeRaw(edge.a, vertex.id);
@@ -425,4 +458,20 @@ function pointOnSegmentInterior(point, a, b, eps) {
 
   const t = (apx * abx + apy * aby) / lengthSquared;
   return t > eps && t < 1 - eps;
+}
+
+// The closest point to `point` on the infinite line through a-b. Used to
+// correct a T-junction vertex that `pointOnSegmentInterior` accepted as
+// "close enough" but which isn't exactly on the line, before splitting --
+// see the comment at its call site in `_splitEdgesPassingThrough`.
+function projectOntoLine(point, a, b) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const apx = point.x - a.x;
+  const apy = point.y - a.y;
+
+  const lengthSquared = abx * abx + aby * aby;
+  const t = (apx * abx + apy * aby) / lengthSquared;
+
+  return { x: a.x + t * abx, y: a.y + t * aby };
 }
