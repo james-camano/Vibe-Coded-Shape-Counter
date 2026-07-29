@@ -131,6 +131,28 @@ test('an edge endpoint landing on an existing edge interior creates a T-junction
   assert.strictEqual(graph.edges.size, 3); // base split in 2, plus the new vertical edge
 });
 
+test('a T-junction endpoint within tolerance but not exactly on the line snaps exactly onto it', () => {
+  // Regression test for a confirmed (if not mouse-reachable) gap between
+  // pointOnSegmentInterior's T-junction tolerance (COINCIDENT_VERTEX_EPSILON,
+  // 1e-6) and geometry.js's much tighter geometric-corner-check tolerance
+  // (1e-9, scale-invariant): an endpoint just barely within the T-junction
+  // tolerance, but not exactly on the line, used to leave the split vertex
+  // at its own off-line coordinates, which could then read as a genuine
+  // (if tiny) corner instead of a flat pass-through point. See algorithms.md
+  // section 4.
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 0, 1000, 0); // the base edge, y=0
+
+  // (500, 5e-7) is 5e-7 units off the base edge's line -- comfortably inside
+  // the 1e-6 T-junction tolerance, but 1e-9-epsilon geometry.js code would
+  // NOT treat a resulting kink of this size as flat without this fix.
+  const { newVertices } = graph.addEdgeWithSplitting(500, 5e-7, 500, 50, 0.1);
+
+  const junction = newVertices.find((v) => Math.abs(v.x - 500) < 1 && v.y < 1);
+  assert.ok(junction, 'expected a new vertex near (500, ~0)');
+  assert.strictEqual(junction.y, 0, "snapped exactly onto the base edge's line, not left at 5e-7");
+});
+
 test('addEdgeWithSplitting reports the original edges removed by a crossing split', () => {
   const graph = new Graph();
   graph.addEdgeWithSplitting(0, 0, 10, 10); // first diagonal

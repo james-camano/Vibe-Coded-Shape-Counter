@@ -6,6 +6,8 @@ Reference catalog for validating `faces.js`, `combos.js`, and `graph.js`. A repr
 
 Triangle, quadrilateral, pentagon, hexagon, up through at least an octagon — each as a single closed cycle of vertices. Expected: `{n: 1}` for the appropriate n, nothing else. Baseline correctness check for the rotation-system trace and sign convention.
 
+**Collinear pass-through points collapse, for a single cell just as for a combo (see `algorithms.md` §1 "Per-cell side count is geometric").** A quadrilateral drawn (or split, via a T-junction/crossing) with one or more extra collinear points along a side must still tally as `{4: 1}`, not by its raw vertex count — this is the bug this section's regression case (two grid-snapped rectangles, each with a midpoint on the top and bottom edge, wrongly tallied as hexagons) directly encodes. Applies regardless of how the extra point arose: hand-placed on a straight line, a draw-mode vertex-edge T-junction split, an edit-mode `moveVertex` re-thread onto an existing edge, or a crossing split — the collapse only looks at final coordinates.
+
 ## 2. Grids / tilings
 
 - **2×2 grid** (4 unit-square cells, 3×3 lattice of points): `{4: 4}`. Also the basic face-adjacency/combo substrate — see §6.
@@ -41,6 +43,7 @@ An L-shape or star-outline drawn as one simple (non-self-intersecting) polygon. 
 
 - Dragging between two vertices that are already connected: no-op, no duplicate edge created.
 - An edge endpoint released exactly on another existing edge's interior (not near any vertex): should split that edge at the new point (T-junction), not leave a visually-touching but graph-disconnected junction.
+- Both draw-mode T-junctions (a fresh edge endpoint landing on an existing edge's interior) and edit-mode T-junctions (dragging an existing vertex, via `moveVertex`, onto an existing edge's interior) leave the split point as a flat collinear pass-through on whichever cell(s) border that edge — live cell/combo side counts must reflect the collapsed geometric count, not the raw post-split vertex count. See §1.
 
 ## 9. Numerical / degenerate stress cases
 
@@ -77,6 +80,7 @@ An L-shape or star-outline drawn as one simple (non-self-intersecting) polygon. 
 - A self-touching ("pinch") merged boundary is never reported as a valid combo.
 - Truncated combo results are always a valid *subset* of the true full combo list — never containing an invalid entry, only an incomplete one.
 - Live face stats are always exact and completely independent of the combo time budget.
+- A cell or combo's reported side count is always the count of genuine (non-negligible-turn) corners, never the raw traced-boundary vertex count — collinear pass-through points, however they arose, are never counted as sides.
 
 ## Verified pinch/hole examples (hand-derived, used as actual unit tests)
 
