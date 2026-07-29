@@ -5,8 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 - `npm start` — serves the app locally via a zero-dependency static file server (`server.js`) at http://localhost:8080. There is no build step: plain ES modules in the browser, p5.js loaded from a CDN `<script>` tag in `index.html`.
-- `npm test` — runs the full suite (`node --test test/graph.test.js test/geometry.test.js test/faces.test.js test/combos.test.js test/history.test.js test/edit-mode.test.js`).
-- Run a single test file: `node --test test/faces.test.js` (or `combos.test.js` / `graph.test.js` / `geometry.test.js` / `history.test.js` / `edit-mode.test.js`).
+- `npm test` — runs the full suite (`node --test test/graph.test.js test/geometry.test.js test/grid.test.js test/faces.test.js test/combos.test.js test/history.test.js test/edit-mode.test.js`).
+- Run a single test file: `node --test test/faces.test.js` (or `combos.test.js` / `graph.test.js` / `geometry.test.js` / `grid.test.js` / `history.test.js` / `edit-mode.test.js`).
 - Run a single test case: `node --test --test-name-pattern="<substring of the test name>" test/faces.test.js`.
 - `npm run lint` — runs ESLint (flat config, `eslint.config.js`) over the whole tree; `eslint:recommended` plus environment-scoped globals (browser globals + a `p5` global for `js/`, Node globals for `test/` and `server.js`), so it also catches dead code (unused vars/imports) that nothing else currently does.
 - `npm run format` — runs Prettier (`.prettierrc.json`) over the whole tree, writing changes in place; `npm run format:check` runs the same check without writing, for CI. The config mirrors the codebase's existing hand-applied style (2-space indent, single quotes, semicolons, `es5` trailing commas, 100-char print width) rather than imposing different taste. A one-time repo-wide format pass is deliberately deferred to a later, isolated commit — see `docs/refactoring.md` goal 5 — so formatting noise doesn't obscure in-flight structural diffs; until then, `npm run lint`/`format:check` may flag pre-existing style drift that isn't yours to fix in an unrelated change.
