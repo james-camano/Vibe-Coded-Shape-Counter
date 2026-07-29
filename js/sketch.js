@@ -12,23 +12,13 @@ import { Graph, undoAction } from './graph.js';
 import { computeFaces } from './faces.js';
 import { buildFaceAdjacency, enumerateAndTally } from './combos.js';
 import { nearestSquareGridPoint, nearestIsomorphicGridPoint, computeLineFamilySegments } from './grid.js';
+import { renderTallyTable } from './tally.js';
 
 const SNAP_RADIUS = 5;
 const COMBO_BUDGET_MS = 500;
 const VERTEX_DIAMETER = 8;
 const GHOST_COLOR = [30, 120]; // translucent version of the real-vertex fill (30)
 const GHOST_SNAP_COLOR = [34, 170, 94, 200]; // green: this click will land on an existing vertex
-
-const SHAPE_NAMES = {
-  3: 'Triangle',
-  4: 'Quad',
-  5: 'Pentagon',
-  6: 'Hexagon',
-};
-
-function shapeName(sides) {
-  return SHAPE_NAMES[sides] || `${sides}-gon`;
-}
 
 new p5((p) => {
   let graph = new Graph();
@@ -316,7 +306,7 @@ new p5((p) => {
   function recomputeAll() {
     recomputeFaces();
     recomputeCombos();
-    renderTallyTable();
+    renderTallyTable(tallyBody, cellHistogram, comboHistogram);
   }
 
   function recomputeFaces() {
@@ -340,49 +330,6 @@ new p5((p) => {
       ? `Stopped early after checking ${result.subsetsConsidered} combos -- results are partial.`
       : '';
     comboStatusEl.classList.toggle('truncated', result.truncated);
-  }
-
-  // One row per side-count that appears in either histogram, each showing
-  // the cell count, combo count, and their sum -- the single merged tally
-  // the Cells/Combos panels used to show separately.
-  function renderTallyTable() {
-    const sides = [...new Set([...Object.keys(cellHistogram), ...Object.keys(comboHistogram)])]
-      .map(Number)
-      .sort((a, b) => a - b);
-
-    tallyBody.innerHTML = '';
-
-    if (sides.length === 0) {
-      const row = document.createElement('tr');
-      row.className = 'tally-empty';
-      const cell = document.createElement('td');
-      cell.textContent = 'None yet';
-      cell.colSpan = 4;
-      row.appendChild(cell);
-      tallyBody.appendChild(row);
-      return;
-    }
-
-    for (const n of sides) {
-      const cellCount = cellHistogram[n] || 0;
-      const comboCount = comboHistogram[n] || 0;
-
-      const row = document.createElement('tr');
-      row.append(
-        tallyCell(shapeName(n)),
-        tallyCell(cellCount),
-        tallyCell(comboCount),
-        tallyCell(cellCount + comboCount, 'tally-total')
-      );
-      tallyBody.appendChild(row);
-    }
-  }
-
-  function tallyCell(content, className) {
-    const cell = document.createElement('td');
-    cell.textContent = content;
-    if (className) cell.className = className;
-    return cell;
   }
 
   function drawGraph() {
