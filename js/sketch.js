@@ -280,6 +280,9 @@ new p5((p) => {
 
     chainAnchor = null; // the anchor may be the very vertex this undo removes
     draggedVertex = null; // ditto for a vertex mid-drag in Edit Mode
+    // A stale `true` here would let a mouse-up that started before this
+    // undo still complete afterward, mutating the now-different graph.
+    isDragging = false;
     undoAction(graph, last);
 
     recomputeAll();
@@ -297,6 +300,12 @@ new p5((p) => {
     history = [];
     chainAnchor = null;
     draggedVertex = null;
+    // A stale `true` here would let a mouse-up that started before Clear
+    // still complete afterward, silently repopulating the graph Clear was
+    // just asked to empty (draw mode: a stray isolated vertex; edit mode is
+    // already safe via draggedVertex above, since mouseReleased checks that
+    // first regardless of isDragging).
+    isDragging = false;
     recomputeAll();
   }
 
