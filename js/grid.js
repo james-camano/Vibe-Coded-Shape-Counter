@@ -8,6 +8,14 @@
 // and snapPoint() call into; the actual p.stroke()/p.line() calls stay in
 // sketch.js since they need the live p5 drawing context (canvas size,
 // current stroke state), which has no business here.
+//
+// This module doesn't import graph.js or geometry.js, and isn't imported by
+// them either -- a deliberate choice, not an oversight. This is purely a
+// drawing-aid/snapping concern for the UI layer (see sketch.js's gridType
+// comment: switching or resizing the grid never touches the Graph model);
+// graph.js's segment math and geometry.js's polygon math both serve the
+// actual graph/shape-analysis pipeline. See graph.js's header for the full
+// three-way reasoning.
 
 // Nearest point on an axis-aligned square grid of the given spacing: plain
 // independent rounding of x and y.

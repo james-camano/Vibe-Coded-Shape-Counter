@@ -20,6 +20,14 @@
 // be applied twice by hand. Both callers already depend on this module for
 // `countGeometricSides`, so this is the path of least new coupling rather
 // than standing up a third shared module.
+//
+// This is one of three homes for pure geometry in `js/` -- graph.js (segment
+// intersection/collinearity, for planar-drawing correctness) and grid.js
+// (lattice snapping, for the drawing-aid grid) are the other two, and none of
+// the three imports another. That's a deliberate call, not an accident --
+// see graph.js's header for the full reasoning (each serves a different
+// caller with different needs, the same principle behind this module not
+// merging into faces.js or combos.js).
 
 export const COLLINEAR_EPSILON = 1e-9;
 
