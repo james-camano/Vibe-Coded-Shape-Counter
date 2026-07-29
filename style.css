@@ -320,11 +320,10 @@ body {
   color: var(--color-muted);
 }
 
-.switch-row {
+.mode-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  cursor: pointer;
   font-size: 0.95rem;
   font-weight: 600;
   color: var(--color-ink-soft);
@@ -333,7 +332,7 @@ body {
   user-select: none;
 }
 
-.switch-row span:first-child {
+.mode-row-label {
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -351,59 +350,63 @@ body {
   line-height: 1.5;
 }
 
-.switch {
+/* The Draw/Edit mode slider: a two-option segmented control, not a plain
+   on/off switch -- both option labels are always visible, and a sliding
+   thumb (mode-slider-thumb) covers whichever half is currently active.
+   `#mode-slider`'s own `mode-slider--edit` class (toggled in sketch.js's
+   setDrawMode, the single source of truth for this UI's state) drives both
+   the thumb's position and each option's active/inactive text color, so the
+   two can never drift out of sync with each other. */
+.mode-slider {
   position: relative;
-  display: inline-block;
-  width: 40px;
-  height: 22px;
-  flex-shrink: 0;
-}
-
-.switch input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.switch-track {
-  position: absolute;
-  inset: 0;
+  display: flex;
+  width: 108px;
+  height: 26px;
   background: #fff;
   border: 1px solid var(--color-border);
   border-radius: 999px;
-  pointer-events: none;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
+  padding: 2px;
+  box-sizing: border-box;
 }
 
-.switch-track::before {
-  content: '';
+.mode-slider-thumb {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
+  width: calc(50% - 2px);
+  height: calc(100% - 4px);
   background: var(--color-ink);
-  transition:
-    transform 0.15s ease,
-    background 0.15s ease;
+  border-radius: 999px;
+  transition: transform 0.15s ease;
+  pointer-events: none;
 }
 
-.switch input:checked + .switch-track {
-  background: var(--color-ink);
-  border-color: var(--color-ink);
+.mode-slider--edit .mode-slider-thumb {
+  transform: translateX(100%);
 }
 
-.switch input:checked + .switch-track::before {
-  transform: translateX(18px);
-  background: #fff;
+.mode-option {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 50%;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: color 0.15s ease;
 }
 
-.switch input:focus-visible + .switch-track {
+.mode-option[aria-pressed='true'] {
+  color: #fff;
+}
+
+.mode-option:focus-visible {
   outline: 2px solid var(--color-ink);
   outline-offset: 2px;
 }

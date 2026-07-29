@@ -28,13 +28,30 @@
 
           <div id="menu-content">
             <div class="panel-section">
-              <label class="switch-row">
-                <span>Draw Mode <span class="key-hint">D</span></span>
-                <span class="switch">
-                  <input type="checkbox" id="draw-mode-checkbox" checked />
-                  <span class="switch-track"></span>
-                </span>
-              </label>
+              <div class="mode-row">
+                <span class="mode-row-label">Mode <span class="key-hint">D</span></span>
+                <div class="mode-slider" id="mode-slider">
+                  <span class="mode-slider-thumb"></span>
+                  <button
+                    type="button"
+                    class="mode-option"
+                    id="mode-option-draw"
+                    data-mode="draw"
+                    aria-pressed="true"
+                  >
+                    Draw
+                  </button>
+                  <button
+                    type="button"
+                    class="mode-option"
+                    id="mode-option-edit"
+                    data-mode="edit"
+                    aria-pressed="false"
+                  >
+                    Edit
+                  </button>
+                </div>
+              </div>
               <p id="draw-mode-hint" class="status-text">
                 <span class="key-hint">M</span> starts a new point instead of continuing the chain
               </p>

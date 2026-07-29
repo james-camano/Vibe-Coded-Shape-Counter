@@ -24,6 +24,8 @@ const COMBO_BUDGET_MS = 500;
 const VERTEX_DIAMETER = 8;
 const GHOST_COLOR = [30, 120]; // translucent version of the real-vertex fill (30)
 const GHOST_SNAP_COLOR = [34, 170, 94, 200]; // green: this click will land on an existing vertex
+const ANCHOR_HALO_COLOR = [34, 170, 94]; // same green as GHOST_SNAP_COLOR: this vertex is "live"
+const ANCHOR_HALO_DIAMETER = VERTEX_DIAMETER + 8;
 
 new p5((p) => {
   let graph = new Graph();
@@ -94,7 +96,7 @@ new p5((p) => {
   let tallyBody, comboStatusEl, undoBtn, clearBtn;
   let gridSelect, gridSpacingSelect;
   let menuToggleBtn, menuContent;
-  let drawModeCheckbox, drawModeHint, editModeHint, undoKeyHint;
+  let modeSliderEl, modeOptionDraw, modeOptionEdit, drawModeHint, editModeHint, undoKeyHint;
 
   let canvasElt;
 
@@ -111,7 +113,9 @@ new p5((p) => {
     gridSpacingSelect = document.getElementById('grid-spacing-select');
     menuToggleBtn = document.getElementById('menu-toggle-btn');
     menuContent = document.getElementById('menu-content');
-    drawModeCheckbox = document.getElementById('draw-mode-checkbox');
+    modeSliderEl = document.getElementById('mode-slider');
+    modeOptionDraw = document.getElementById('mode-option-draw');
+    modeOptionEdit = document.getElementById('mode-option-edit');
     drawModeHint = document.getElementById('draw-mode-hint');
     editModeHint = document.getElementById('edit-mode-hint');
     undoKeyHint = document.getElementById('undo-key-hint');
@@ -126,9 +130,8 @@ new p5((p) => {
       gridSpacing = Number(gridSpacingSelect.value);
     });
     menuToggleBtn.addEventListener('click', toggleMenu);
-    drawModeCheckbox.addEventListener('change', () => {
-      setDrawMode(drawModeCheckbox.checked);
-    });
+    modeOptionDraw.addEventListener('click', () => setDrawMode(true));
+    modeOptionEdit.addEventListener('click', () => setDrawMode(false));
     setDrawMode(state.drawMode);
 
     recomputeAll();
@@ -142,8 +145,11 @@ new p5((p) => {
     p.background(250);
     drawGrid();
     drawGraph();
-    if (state.drawMode) drawGhostVertex();
-    if (state.drawMode && state.chainAnchor && state.isDragging) drawRubberBand();
+    if (state.drawMode) {
+      drawAnchorHalo();
+      drawGhostVertex();
+      drawRubberBand();
+    }
   };
 
   p.keyPressed = (event) => {
@@ -294,7 +300,9 @@ new p5((p) => {
 
   function setDrawMode(value) {
     state.drawMode = value;
-    drawModeCheckbox.checked = value;
+    modeSliderEl.classList.toggle('mode-slider--edit', !value);
+    modeOptionDraw.setAttribute('aria-pressed', String(value));
+    modeOptionEdit.setAttribute('aria-pressed', String(!value));
     drawModeHint.hidden = !value;
     editModeHint.hidden = value;
   }
@@ -408,11 +416,36 @@ new p5((p) => {
     p.circle(ghost.x, ghost.y, VERTEX_DIAMETER);
   }
 
+  // Rings the current chain anchor in green whenever one exists, so it's
+  // visible which vertex the next click/drag connects FROM independent of
+  // where the cursor currently is -- pairs with the rubber band below, which
+  // shows where it currently connects TO. Together the two mean a user never
+  // has to click to find out whether they're about to place an isolated
+  // point (no anchor, no halo, no rubber band) or draw an edge (anchor
+  // haloed, rubber band live).
+  function drawAnchorHalo() {
+    if (!state.chainAnchor) return;
+
+    p.push();
+    p.noFill();
+    p.stroke(...ANCHOR_HALO_COLOR);
+    p.strokeWeight(2);
+    p.circle(state.chainAnchor.x, state.chainAnchor.y, ANCHOR_HALO_DIAMETER);
+    p.pop();
+  }
+
   // The rubber-band line runs from the current chain anchor (not the press
   // location -- see ui.md (ii)) and snaps its far end exactly the way a real
   // drop would (existing vertex first, then the grid, if one is active), so
-  // the preview never lies about where the edge will land.
+  // the preview never lies about where the edge will land. Shown whenever an
+  // anchor exists, not only while a drag is already in progress -- so hovering
+  // alone previews whether the next action places a point or draws an edge,
+  // rather than only revealing that once the user has already committed to a
+  // press.
   function drawRubberBand() {
+    if (!state.chainAnchor) return;
+    if (!isInsideCanvas(p.mouseX, p.mouseY)) return;
+
     const endPoint = snapPoint(p.mouseX, p.mouseY);
 
     p.push();

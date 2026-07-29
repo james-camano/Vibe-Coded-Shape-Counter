@@ -33,6 +33,12 @@ vertex; once a vertex is placed it becomes the anchor.
 - **Snap radius**: ~5px around a vertex, used for both ends of a drag.
 - Undo and Clear both reset the anchor to `null`, since either can remove the
   vertex the anchor was pointing at.
+- **Visual anchor feedback**: whenever an anchor exists, it's ringed with a
+  green halo, and a dashed rubber-band line follows the cursor from the
+  anchor to wherever the next click/drag would land — both shown just from
+  hovering, not only once a drag is already in progress. No halo and no
+  rubber band means (i): the next click places an isolated point. Halo plus
+  rubber band means (ii)/(iii): the next click/drag draws an edge.
 
 ## Edit Mode: dragging existing vertices
 
