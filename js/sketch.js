@@ -13,6 +13,7 @@ import { computeFaces } from './faces.js';
 import { buildFaceAdjacency, enumerateAndTally } from './combos.js';
 import { nearestSquareGridPoint, nearestIsomorphicGridPoint, computeLineFamilySegments } from './grid.js';
 import { renderTallyTable } from './tally.js';
+import { decideDrawModeTransition, resetInteraction } from './interaction.js';
 
 const SNAP_RADIUS = 5;
 const COMBO_BUDGET_MS = 500;
@@ -40,39 +41,51 @@ new p5((p) => {
   // just the brand-new vertices/edges. See ui.md's Undo spec.
   let history = [];
 
-  // The vertex the next click/drag connects FROM (pen-tool-style chaining).
-  // Null means the next action just places a lone vertex, per ui.md's
-  // drawing-model states (i)/(ii)/(iii): null -> "place a vertex" (i); once
-  // that vertex is placed it becomes the anchor, entering "hold-and-drag
-  // connects from here" (ii); pressing M or landing on an existing vertex
-  // clears the anchor, returning to (i).
-  let chainAnchor = null;
+  // The canvas interaction state machine: Draw Mode's pen-tool chaining
+  // (ui.md states i/ii/iii) plus Edit Mode's vertex-drag flow, as one
+  // object rather than four independent closure variables. Consolidated
+  // specifically so undo()/clearGraph() can share a single reset function
+  // (resetInteraction(), imported from interaction.js -- a plain function
+  // over a plain object, so it's unit-testable without any DOM) instead of
+  // each hand-duplicating "which fields must go back to their neutral
+  // value, and why". They used to carry near-identical comments explaining
+  // the same isDragging-reset invariant twice.
+  const state = {
+    // Whether dragging on the canvas is currently allowed to create
+    // vertices/edges. Toggled from the menu checkbox or the "D" key; the
+    // ghost vertex preview only shows while this is on. Undo/Clear never
+    // touch this -- only the toggle itself does.
+    drawMode: true,
 
-  // True between a qualifying mousePressed and its mouseReleased, purely so
-  // the rubber-band preview knows whether a drag is actually in progress
-  // (as opposed to `p.mouseIsPressed`, which doesn't know if the press
-  // started on the canvas rather than the menu).
-  let isDragging = false;
+    // The vertex the next click/drag connects FROM (pen-tool-style
+    // chaining). Null means the next action just places a lone vertex, per
+    // ui.md's drawing-model states (i)/(ii)/(iii): null -> "place a vertex"
+    // (i); once that vertex is placed it becomes the anchor, entering
+    // "hold-and-drag connects from here" (ii); pressing M or landing on an
+    // existing vertex clears the anchor, returning to (i).
+    chainAnchor: null,
 
-  // Edit Mode's counterpart to `chainAnchor`: the vertex currently being
-  // dragged (null when not dragging one). Set on mousePressed when
-  // `!drawMode` and the press lands on an existing vertex; the graph itself
-  // is untouched until mouseReleased commits the move via
-  // graph.moveVertex() -- until then this only drives the live preview
-  // (see vertexRenderPos), so dragging never triggers a live recompute,
-  // only the commit on release does.
-  let draggedVertex = null;
+    // True between a qualifying mousePressed and its mouseReleased, purely
+    // so the rubber-band preview knows whether a drag is actually in
+    // progress (as opposed to `p.mouseIsPressed`, which doesn't know if the
+    // press started on the canvas rather than the menu).
+    isDragging: false,
+
+    // Edit Mode's counterpart to `chainAnchor`: the vertex currently being
+    // dragged (null when not dragging one). Set on mousePressed when
+    // `!state.drawMode` and the press lands on an existing vertex; the
+    // graph itself is untouched until mouseReleased commits the move via
+    // graph.moveVertex() -- until then this only drives the live preview
+    // (see vertexRenderPos), so dragging never triggers a live recompute,
+    // only the commit on release does.
+    draggedVertex: null,
+  };
 
   // 'none' | 'square' | 'isomorphic'. Purely a drawing/snapping aid -- never
   // touches the Graph model, so switching or resizing it never changes the
   // drawn shapes.
   let gridType = 'none';
   let gridSpacing = 40;
-
-  // Whether dragging on the canvas is currently allowed to create
-  // vertices/edges. Toggled from the menu checkbox or the "D" key; the ghost
-  // vertex preview only shows while this is on.
-  let drawMode = true;
 
   let tallyBody, comboStatusEl, undoBtn, clearBtn;
   let gridSelect, gridSpacingSelect;
@@ -112,7 +125,7 @@ new p5((p) => {
     drawModeCheckbox.addEventListener('change', () => {
       setDrawMode(drawModeCheckbox.checked);
     });
-    setDrawMode(drawMode);
+    setDrawMode(state.drawMode);
 
     recomputeAll();
   };
@@ -125,8 +138,8 @@ new p5((p) => {
     p.background(250);
     drawGrid();
     drawGraph();
-    if (drawMode) drawGhostVertex();
-    if (drawMode && chainAnchor && isDragging) drawRubberBand();
+    if (state.drawMode) drawGhostVertex();
+    if (state.drawMode && state.chainAnchor && state.isDragging) drawRubberBand();
   };
 
   p.keyPressed = (event) => {
@@ -138,12 +151,12 @@ new p5((p) => {
     const key = event.key.toLowerCase();
 
     if (key === 'd') {
-      setDrawMode(!drawMode);
+      setDrawMode(!state.drawMode);
       return;
     }
 
     if (key === 'm') {
-      chainAnchor = null; // ui.md (ii): break the chain, next action places a lone vertex
+      state.chainAnchor = null; // ui.md (ii): break the chain, next action places a lone vertex
       return;
     }
 
@@ -167,34 +180,49 @@ new p5((p) => {
     if (event.target !== canvasElt) return;
     if (!isInsideCanvas(p.mouseX, p.mouseY)) return;
 
-    if (drawMode) {
-      isDragging = true;
+    if (state.drawMode) {
+      state.isDragging = true;
       return;
     }
 
     // Edit Mode: a press only starts something if it lands on an existing
     // vertex -- Edit Mode never creates new vertices/edges by itself.
-    draggedVertex = graph.findVertexNear(p.mouseX, p.mouseY, SNAP_RADIUS);
+    state.draggedVertex = graph.findVertexNear(p.mouseX, p.mouseY, SNAP_RADIUS);
   };
 
   p.mouseReleased = (event) => {
-    if (draggedVertex) {
+    // This check must come before the isDragging check below, not after:
+    // it's what keeps an Edit Mode drag safe across a Clear/Undo that
+    // fires mid-drag (draggedVertex gets reset to null by resetInteraction,
+    // so this becomes a no-op) regardless of isDragging's own value, which
+    // is Draw Mode's flag and is never set in Edit Mode at all.
+    if (state.draggedVertex) {
       finishVertexDrag(event);
       return;
     }
 
-    if (!isDragging) return;
-    isDragging = false;
+    if (!state.isDragging) return;
+    state.isDragging = false;
     if (event.target !== canvasElt) return; // released over the menu: abandon
 
     const releasePoint = snapPoint(p.mouseX, p.mouseY);
 
-    if (chainAnchor) {
+    // ui.md states (i)/(ii)/(iii): which operation applies depends only on
+    // whether an anchor currently exists and whether the release landed on
+    // an existing vertex -- see decideDrawModeTransition's own comment for
+    // why that decision is pulled out as a pure, tested function while the
+    // actual graph calls below stay here.
+    const { op, clearAnchor } = decideDrawModeTransition(
+      Boolean(state.chainAnchor),
+      releasePoint.onVertex
+    );
+
+    if (op === 'connect') {
       // ui.md (ii): hold-and-drag connects from the anchor to wherever this
       // release lands, regardless of where the press started.
       const result = graph.addEdgeWithSplitting(
-        chainAnchor.x,
-        chainAnchor.y,
+        state.chainAnchor.x,
+        state.chainAnchor.y,
         releasePoint.x,
         releasePoint.y,
         SNAP_RADIUS
@@ -207,18 +235,18 @@ new p5((p) => {
 
       // ui.md (iii): landing on an already-existing vertex ends the chain;
       // otherwise the point this release just placed becomes the new anchor.
-      chainAnchor = releasePoint.onVertex
+      state.chainAnchor = clearAnchor
         ? null
         : graph.findVertexNear(releasePoint.x, releasePoint.y, SNAP_RADIUS);
-    } else if (releasePoint.onVertex) {
+    } else if (op === 'selectAnchor') {
       // ui.md (i): landing on an existing vertex while unanchored selects it
       // as the anchor -- no vertex/edge is created yet, but the next
       // click/drag can now draw a new edge incident to it.
-      chainAnchor = graph.findVertexNear(releasePoint.x, releasePoint.y, SNAP_RADIUS);
+      state.chainAnchor = graph.findVertexNear(releasePoint.x, releasePoint.y, SNAP_RADIUS);
     } else {
       // ui.md (i): no anchor yet and nothing existing here, so this just
       // places a lone vertex, which becomes the anchor for the next action.
-      chainAnchor = placeIsolatedVertex(releasePoint);
+      state.chainAnchor = placeIsolatedVertex(releasePoint);
     }
 
     recomputeAll();
@@ -229,8 +257,8 @@ new p5((p) => {
   // where the move actually happens -- and the only point where the tally
   // needs to update, per ui.md's Edit Mode spec.
   function finishVertexDrag(event) {
-    const vertexId = draggedVertex.id;
-    draggedVertex = null;
+    const vertexId = state.draggedVertex.id;
+    state.draggedVertex = null;
     if (event.target !== canvasElt) return; // released over the menu: abandon, no move
 
     const dropPoint = snapPoint(p.mouseX, p.mouseY, vertexId);
@@ -259,7 +287,7 @@ new p5((p) => {
   }
 
   function setDrawMode(value) {
-    drawMode = value;
+    state.drawMode = value;
     drawModeCheckbox.checked = value;
     drawModeHint.hidden = !value;
     editModeHint.hidden = value;
@@ -269,11 +297,10 @@ new p5((p) => {
     const last = history.pop();
     if (!last) return;
 
-    chainAnchor = null; // the anchor may be the very vertex this undo removes
-    draggedVertex = null; // ditto for a vertex mid-drag in Edit Mode
-    // A stale `true` here would let a mouse-up that started before this
-    // undo still complete afterward, mutating the now-different graph.
-    isDragging = false;
+    // The anchor/dragged-vertex may be the very vertex this undo removes --
+    // see resetInteraction()'s own comment for why every field but drawMode
+    // resets here.
+    resetInteraction(state);
     undoAction(graph, last);
 
     recomputeAll();
@@ -289,14 +316,11 @@ new p5((p) => {
   function clearGraph() {
     graph = new Graph();
     history = [];
-    chainAnchor = null;
-    draggedVertex = null;
-    // A stale `true` here would let a mouse-up that started before Clear
-    // still complete afterward, silently repopulating the graph Clear was
-    // just asked to empty (draw mode: a stray isolated vertex; edit mode is
-    // already safe via draggedVertex above, since mouseReleased checks that
-    // first regardless of isDragging).
-    isDragging = false;
+    // See resetInteraction()'s own comment: a stale `isDragging === true`
+    // would let a mouse-up that started before Clear still complete
+    // afterward, silently repopulating the graph Clear was just asked to
+    // empty.
+    resetInteraction(state);
     recomputeAll();
   }
 
@@ -344,7 +368,8 @@ new p5((p) => {
     p.noStroke();
     for (const vertex of graph.vertices.values()) {
       const pos = vertexRenderPos(vertex.id);
-      const isDraggedOntoAnother = draggedVertex && vertex.id === draggedVertex.id && pos.onVertex;
+      const isDraggedOntoAnother =
+        state.draggedVertex && vertex.id === state.draggedVertex.id && pos.onVertex;
       p.fill(...(isDraggedOntoAnother ? GHOST_SNAP_COLOR : [30]));
       p.circle(pos.x, pos.y, VERTEX_DIAMETER);
     }
@@ -358,7 +383,7 @@ new p5((p) => {
   // stored position. The underlying graph is untouched until the drag
   // commits on release (see finishVertexDrag), so this is purely visual.
   function vertexRenderPos(vertexId) {
-    if (draggedVertex && vertexId === draggedVertex.id) {
+    if (state.draggedVertex && vertexId === state.draggedVertex.id) {
       return snapPoint(p.mouseX, p.mouseY, vertexId);
     }
     return graph.vertices.get(vertexId);
@@ -388,7 +413,7 @@ new p5((p) => {
     p.stroke(150);
     p.strokeWeight(1.5);
     p.drawingContext.setLineDash([5, 5]);
-    p.line(chainAnchor.x, chainAnchor.y, endPoint.x, endPoint.y);
+    p.line(state.chainAnchor.x, state.chainAnchor.y, endPoint.x, endPoint.y);
     p.pop();
   }
 

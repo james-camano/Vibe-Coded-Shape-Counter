@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/graph.test.js test/geometry.test.js test/grid.test.js test/faces.test.js test/combos.test.js test/history.test.js test/edit-mode.test.js",
+    "test": "node --test test/graph.test.js test/geometry.test.js test/grid.test.js test/interaction.test.js test/faces.test.js test/combos.test.js test/history.test.js test/edit-mode.test.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
