@@ -1,7 +1,7 @@
 # Refactoring: goals, findings, and team charter
 
 This document is the shared reference for the `refactoring` branch effort. It
-records *why* each goal exists (concrete evidence from the codebase, not
+records _why_ each goal exists (concrete evidence from the codebase, not
 generic advice), the order they should happen in, and who owns what. Anyone
 (human or agent) picking up work on this branch should read this first.
 
@@ -9,7 +9,7 @@ generic advice), the order they should happen in, and who owns what. Anyone
 be covered by the existing test suite (currently 73 tests across
 `test/graph.test.js`, `test/geometry.test.js`, `test/faces.test.js`,
 `test/combos.test.js`, `test/history.test.js`, `test/edit-mode.test.js`) or by
-new tests added *before* the code they cover moves. `npm test` must stay green
+new tests added _before_ the code they cover moves. `npm test` must stay green
 after every commit, not just at the end of a phase. No big-bang rewrites —
 one seam at a time, verified.
 
@@ -17,7 +17,7 @@ one seam at a time, verified.
 
 `js/graph.js`, `js/faces.js`, `js/combos.js`, and `js/geometry.js` are in good
 shape: pure, single-purpose, unit-tested against hand-built graphs, and
-documented in `docs/algorithms.md`/`docs/design.md` with *why*, including
+documented in `docs/algorithms.md`/`docs/design.md` with _why_, including
 corrections of past-wrong assumptions caught during development. That
 discipline has not yet reached `js/sketch.js`, which is where this effort is
 focused.
@@ -33,7 +33,7 @@ focused.
 2. **The interaction state machine is four loosely-coupled variables**
    (`chainAnchor`, `isDragging`, `draggedVertex`, `drawMode`) whose reset
    rules are duplicated by hand. `undo()` and `clearGraph()` each carry
-   near-identical comments explaining *why* `isDragging` must be reset to
+   near-identical comments explaining _why_ `isDragging` must be reset to
    `false` — that repetition is a sign the invariant belongs in one function,
    not two call sites independently remembering it.
 3. **A real DRY violation**: `pointInPolygon` is implemented identically in
@@ -50,10 +50,10 @@ focused.
    `projectOntoLine`); polygon math lives in `faces.js` (`pointInPolygon`) and
    `geometry.js` (`countGeometricSides`). Not necessarily wrong to keep
    separate, but nobody has made that call on purpose — it's accreted.
-7. **What's *not* broken, for calibration:** `style.css` already uses CSS
+7. **What's _not_ broken, for calibration:** `style.css` already uses CSS
    custom properties for color/spacing tokens and is in decent shape — not a
    priority. The graph/faces/combos/geometry module boundary is the strongest
-   part of the codebase and is the *model* the rest should be refactored
+   part of the codebase and is the _model_ the rest should be refactored
    toward, not itself a target.
 
 ## Goals, in sequence

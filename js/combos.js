@@ -174,7 +174,11 @@ export function testMerge(subsetIds, cells) {
     seenVertices.add(id);
   }
 
-  return { valid: true, sides: countGeometricSides(cycles[0].map((v) => v.point)), boundary: cycles[0] };
+  return {
+    valid: true,
+    sides: countGeometricSides(cycles[0].map((v) => v.point)),
+    boundary: cycles[0],
+  };
 }
 
 // `countGeometricSides` itself (the walk described in Step 4 above) now

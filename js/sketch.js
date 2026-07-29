@@ -11,7 +11,11 @@
 import { Graph, undoAction } from './graph.js';
 import { computeFaces } from './faces.js';
 import { buildFaceAdjacency, enumerateAndTally } from './combos.js';
-import { nearestSquareGridPoint, nearestIsomorphicGridPoint, computeLineFamilySegments } from './grid.js';
+import {
+  nearestSquareGridPoint,
+  nearestIsomorphicGridPoint,
+  computeLineFamilySegments,
+} from './grid.js';
 import { renderTallyTable } from './tally.js';
 import { decideDrawModeTransition, resetInteraction } from './interaction.js';
 
@@ -228,7 +232,9 @@ new p5((p) => {
         SNAP_RADIUS
       );
       const changedAnything =
-        result.newVertices.length > 0 || result.newEdges.length > 0 || result.removedEdges.length > 0;
+        result.newVertices.length > 0 ||
+        result.newEdges.length > 0 ||
+        result.removedEdges.length > 0;
       if (changedAnything) {
         history.push(result);
       }
@@ -426,8 +432,10 @@ new p5((p) => {
   function snapPoint(x, y, excludeVertexId = null) {
     const vertexSnap = graph.findVertexNear(x, y, SNAP_RADIUS, excludeVertexId);
     if (vertexSnap) return { x: vertexSnap.x, y: vertexSnap.y, onVertex: true };
-    if (gridType === 'square') return { ...nearestSquareGridPoint(x, y, gridSpacing), onVertex: false };
-    if (gridType === 'isomorphic') return { ...nearestIsomorphicGridPoint(x, y, gridSpacing), onVertex: false };
+    if (gridType === 'square')
+      return { ...nearestSquareGridPoint(x, y, gridSpacing), onVertex: false };
+    if (gridType === 'isomorphic')
+      return { ...nearestIsomorphicGridPoint(x, y, gridSpacing), onVertex: false };
     return { x, y, onVertex: false };
   }
 

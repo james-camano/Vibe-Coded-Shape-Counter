@@ -220,7 +220,11 @@ test('enumerateAndTally truncates cleanly under a very small time budget on a la
   assert.ok(result.elapsedMs < 1000, 'should abort quickly rather than run to completion');
   // docs/test-cases.md section 10.1's other half of the claim: live face
   // stats are always exact and completely independent of combo truncation.
-  assert.deepStrictEqual(faceHistogram, { 4: 64 }, 'face stats stay exact regardless of what happens to combo search');
+  assert.deepStrictEqual(
+    faceHistogram,
+    { 4: 64 },
+    'face stats stay exact regardless of what happens to combo search'
+  );
 });
 
 test('10.2: a 15x15 grid (225 cells) reliably forces truncation without a multi-second stall', () => {
@@ -239,7 +243,10 @@ test('10.2: a 15x15 grid (225 cells) reliably forces truncation without a multi-
 
   assert.strictEqual(result.truncated, true);
   assert.ok(wallClockMs < 2000, `expected a quick abort, took ${wallClockMs}ms wall-clock`);
-  assert.ok(result.subsetsConsidered > 0, 'should have found at least some valid combos before truncating');
+  assert.ok(
+    result.subsetsConsidered > 0,
+    'should have found at least some valid combos before truncating'
+  );
 });
 
 test('10.3: a dense triangulated grid (diagonal-split squares) truncates cleanly, probing density rather than just cell count', () => {
@@ -250,7 +257,11 @@ test('10.3: a dense triangulated grid (diagonal-split squares) truncates cleanly
   // having more cells spread over a larger area (as in 10.2).
   const { graph } = buildDiagonalSplitGridGraph(8, 8);
   const { cells, histogram: faceHistogram } = computeFaces(graph);
-  assert.deepStrictEqual(faceHistogram, { 3: 128 }, 'hand-verified: each of the 64 unit squares split into exactly 2 triangles');
+  assert.deepStrictEqual(
+    faceHistogram,
+    { 3: 128 },
+    'hand-verified: each of the 64 unit squares split into exactly 2 triangles'
+  );
   const adjacency = buildFaceAdjacency(cells);
 
   const result = enumerateAndTally(cells, adjacency, 20); // 20ms budget
@@ -267,7 +278,10 @@ test('10.4: a large convex 10-gon and 12-gon with all diagonals stay exact on fa
   // closed-form values hand-verified in faces.test.js's section 3 test --
   // repeated here as an independent check that they stay EXACT even when the
   // combo search over that many face-adjacent cells has to truncate.
-  for (const [n, expectedFaceTotal] of [[10, 246], [12, 550]]) {
+  for (const [n, expectedFaceTotal] of [
+    [10, 246],
+    [12, 550],
+  ]) {
     const graph = buildConvexPolygonAllDiagonals(n);
     const { cells, histogram: faceHistogram } = computeFaces(graph);
     const total = Object.values(faceHistogram).reduce((sum, count) => sum + count, 0);
@@ -276,7 +290,11 @@ test('10.4: a large convex 10-gon and 12-gon with all diagonals stay exact on fa
     const adjacency = buildFaceAdjacency(cells);
     const result = enumerateAndTally(cells, adjacency, 20); // 20ms budget
 
-    assert.strictEqual(result.truncated, true, `n=${n}: expected the combo search to truncate at this scale`);
+    assert.strictEqual(
+      result.truncated,
+      true,
+      `n=${n}: expected the combo search to truncate at this scale`
+    );
     // Re-derive the same exact face histogram AFTER the combo search ran, to
     // directly confirm combo truncation had zero effect on it (the two are
     // computed from independent passes over the same `cells` array).
