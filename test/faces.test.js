@@ -130,6 +130,96 @@ test('a square nested inside a larger, disconnected square is not double-counted
   assert.strictEqual(cells.length, 1);
 });
 
+test('BUG FIX regression: a rectangle with a collinear midpoint on two opposite sides is a quadrilateral, not a hexagon', () => {
+  // Crisp, minimal regression test for the exact reported bug: two
+  // rectangles, each drawn with an extra (grid-snapped) point at the
+  // midpoint of its top and bottom edge, were tallied as hexagons because
+  // computeFaces counted raw boundary vertices (6) instead of genuine
+  // corners (4). Both midpoints are flat 180-degree pass-through points.
+  const graph = new Graph();
+  const TL = graph.addVertex(0, 0);
+  const TM = graph.addVertex(40, 0);
+  const TR = graph.addVertex(80, 0);
+  const BR = graph.addVertex(80, 40);
+  const BM = graph.addVertex(40, 40);
+  const BL = graph.addVertex(0, 40);
+  graph.addEdgeRaw(TL.id, TM.id);
+  graph.addEdgeRaw(TM.id, TR.id);
+  graph.addEdgeRaw(TR.id, BR.id);
+  graph.addEdgeRaw(BR.id, BM.id);
+  graph.addEdgeRaw(BM.id, BL.id);
+  graph.addEdgeRaw(BL.id, TL.id);
+
+  const { histogram, cells } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 4: 1 });
+  assert.strictEqual(cells[0].sides, 4);
+  assert.strictEqual(cells[0].boundary.length, 6, 'the raw traced boundary still has all 6 vertices, for rendering');
+});
+
+test('two side-by-side rectangles, each split by a midpoint on top and bottom, are both tallied as quads', () => {
+  // The exact two-shape scenario from the bug report: two disconnected
+  // rectangles, each individually shaped like the single-cell case above.
+  const graph = new Graph();
+  const buildSplitRectangle = (x0, y0, x1, y1) => {
+    const TL = graph.addVertex(x0, y0);
+    const TM = graph.addVertex((x0 + x1) / 2, y0);
+    const TR = graph.addVertex(x1, y0);
+    const BR = graph.addVertex(x1, y1);
+    const BM = graph.addVertex((x0 + x1) / 2, y1);
+    const BL = graph.addVertex(x0, y1);
+    graph.addEdgeRaw(TL.id, TM.id);
+    graph.addEdgeRaw(TM.id, TR.id);
+    graph.addEdgeRaw(TR.id, BR.id);
+    graph.addEdgeRaw(BR.id, BM.id);
+    graph.addEdgeRaw(BM.id, BL.id);
+    graph.addEdgeRaw(BL.id, TL.id);
+  };
+  buildSplitRectangle(0, 0, 80, 40);
+  buildSplitRectangle(0, 100, 80, 140);
+
+  const { histogram } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 4: 2 });
+});
+
+test('a run of collinear points on one side of a triangle still collapses to a triangle', () => {
+  // Multiple (3, not just 1) extra points along a single straight side --
+  // confirms the per-cell fix isn't limited to stripping one collinear point
+  // and stopping.
+  const graph = new Graph();
+  const A = graph.addVertex(0, 0);
+  const P1 = graph.addVertex(2, 0);
+  const P2 = graph.addVertex(4, 0);
+  const P3 = graph.addVertex(6, 0);
+  const B = graph.addVertex(8, 0);
+  const C = graph.addVertex(4, 8);
+  graph.addEdgeRaw(A.id, P1.id);
+  graph.addEdgeRaw(P1.id, P2.id);
+  graph.addEdgeRaw(P2.id, P3.id);
+  graph.addEdgeRaw(P3.id, B.id);
+  graph.addEdgeRaw(B.id, C.id);
+  graph.addEdgeRaw(C.id, A.id);
+
+  const { histogram } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 3: 1 });
+});
+
+test('a collinear midpoint on a non-axis-aligned side of a single cell still collapses', () => {
+  // Confirms the per-cell fix isn't accidentally axis-aligned-only, mirroring
+  // combos.test.js's equivalent check for merged regions.
+  const graph = new Graph();
+  const A = graph.addVertex(0, 0);
+  const B = graph.addVertex(4, 0);
+  const C = graph.addVertex(2, 4);
+  const M = graph.addVertex(3, 2); // exact midpoint of B-C
+  graph.addEdgeRaw(A.id, B.id);
+  graph.addEdgeRaw(B.id, M.id);
+  graph.addEdgeRaw(M.id, C.id);
+  graph.addEdgeRaw(C.id, A.id);
+
+  const { histogram } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 3: 1 });
+});
+
 test("Euler's formula holds across a variety of graphs", () => {
   const graphs = [buildGridGraph(3, 3).graph, buildRegularPolygonGraph(6).graph];
 

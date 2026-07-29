@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/graph.test.js test/faces.test.js test/combos.test.js test/history.test.js test/edit-mode.test.js"
+    "test": "node --test test/graph.test.js test/geometry.test.js test/faces.test.js test/combos.test.js test/history.test.js test/edit-mode.test.js"
   }
 }

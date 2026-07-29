@@ -12,6 +12,8 @@
 // especially the nested-component containment pass) are easy to get subtly
 // wrong, so the comments here point at exactly where and why.
 
+import { countGeometricSides } from './geometry.js';
+
 const AREA_EPSILON = 1e-9;
 const ANGLE_EPSILON = 1e-9;
 
@@ -36,8 +38,8 @@ export function computeFaces(graph) {
   // or branching dangling structure).
   for (const cycle of cycles) {
     cycle.boundary = stripBridgeDetours(cycle.boundary);
-    const points = cycle.boundary.map((halfEdge) => graph.vertices.get(halfEdge.from));
-    cycle.signedArea = shoelaceSignedArea(points);
+    cycle.points = cycle.boundary.map((halfEdge) => graph.vertices.get(halfEdge.from));
+    cycle.signedArea = shoelaceSignedArea(cycle.points);
     cycle.isSimple = !hasDuplicateVertex(cycle.boundary);
   }
 
@@ -66,7 +68,12 @@ export function computeFaces(graph) {
         fromPoint: { x: point.x, y: point.y },
       };
     }),
-    sides: cycle.boundary.length,
+    // Geometric corner count, not the raw vertex count: two or more
+    // consecutive collinear edges (e.g. a T-junction or crossing-split
+    // vertex sitting mid-side) count as one side, not one per raw graph
+    // edge. Same helper, and same reasoning, as combos.js's merged-region
+    // side count -- see geometry.js.
+    sides: countGeometricSides(cycle.points),
   }));
 
   const histogram = {};
