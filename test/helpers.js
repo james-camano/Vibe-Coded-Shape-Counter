@@ -51,6 +51,56 @@ export function buildDiagonalSplitTriangleGraph() {
   return { graph, A, B, C, M };
 }
 
+// Builds a convex n-gon with EVERY diagonal drawn (not just the sides), fed
+// through addEdgeWithSplitting so every diagonal-diagonal crossing auto-splits
+// exactly like real drawing -- used by test-cases.md section 3 (triangulated
+// regions, closed-form face-count check) and section 10.4 (large-n combo
+// time-budget stress). Points are perturbed away from an exact regular
+// polygon on BOTH angle and radius (deterministic trig wobble, not RNG) so
+// the layout is in genuine "general position": a perfectly regular n-gon
+// (even n especially) puts multiple long diagonals through the exact same
+// interior point (e.g. all diameters through the center), which silently
+// undercounts the crossing-vertex count -- and therefore the total face
+// count -- relative to the C(n,4) term in the closed-form formula, which
+// assumes no three diagonals are concurrent. Confirmed by hand: an earlier,
+// radius-only-jittered version of this helper reproduced that exact failure
+// mode (undercounting by exactly n faces at n=10 and n=12) until angle was
+// perturbed too.
+export function buildConvexPolygonAllDiagonals(n, radius = 100) {
+  const graph = new Graph();
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const angle = (2 * Math.PI * i) / n + 0.017 * Math.cos(5.3 * i + 0.7);
+    const r = radius * (1 + 0.031 * Math.sin(2.9 * i + 0.4) + 0.011 * Math.cos(7.1 * i + 2.2));
+    pts.push({ x: r * Math.cos(angle), y: r * Math.sin(angle), angle });
+  }
+  pts.sort((a, b) => a.angle - b.angle); // keep convex (angle-sorted) order despite the angle jitter
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      graph.addEdgeWithSplitting(pts[i].x, pts[i].y, pts[j].x, pts[j].y, 0.5);
+    }
+  }
+  return graph;
+}
+
+// Builds a `cols` x `rows` grid of unit squares, each ADDITIONALLY split by
+// its own bottom-left-to-top-right diagonal -- doubling the cell count to
+// 2*cols*rows small triangles. Used by test-cases.md section 10.3: more,
+// smaller cells per unit area than a plain grid of the same footprint, to
+// probe where the combo time budget sits relative to cell density rather
+// than just raw cell count.
+export function buildDiagonalSplitGridGraph(cols, rows) {
+  const { graph, vertexAt } = buildGridGraph(cols, rows);
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const bl = vertexAt.get(`${col},${row}`);
+      const tr = vertexAt.get(`${col + 1},${row + 1}`);
+      graph.addEdgeRaw(bl.id, tr.id);
+    }
+  }
+  return { graph, vertexAt };
+}
+
 // Builds a `cols` x `rows` grid of unit squares as a Graph (a (cols+1) x
 // (rows+1) lattice of points, with every horizontal/vertical grid edge).
 export function buildGridGraph(cols, rows) {
