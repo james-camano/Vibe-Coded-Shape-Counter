@@ -302,13 +302,17 @@ test('a fan triangulation of a convex hexagon gives 4 triangles (n-2), no crash 
   assert.strictEqual(cells.length, 4);
 });
 
-test('a fully-triangulated convex n-gon (every diagonal drawn) matches the closed-form face count for n=5, 10, and 12', () => {
+test('a fully-triangulated convex n-gon (every diagonal drawn) matches the closed-form face count for n=4, 5, 10, and 12', () => {
   // docs/test-cases.md section 3's closed-form check: C(n,4) + C(n,2) - n + 1
   // total bounded faces once every diagonal of a convex n-gon (in GENERIC
   // position -- see buildConvexPolygonAllDiagonals's own comment on why exact
   // regularity undercounts this) is drawn and auto-split at every crossing.
-  // Verified values straight from test-cases.md: n=5 -> 5+10-5+1=11,
-  // n=10 -> 210+45-10+1=246, n=12 -> 495+66-12+1=550.
+  // Verified values straight from test-cases.md: n=4 -> 1+6-4+1=4 (also
+  // test-cases.md section 7's "K4 in convex position" case -- the two
+  // diagonals of a square splitting it into 4 triangles -- flagged by a
+  // reviewing subagent as documented but never actually run through
+  // computeFaces before this line), n=5 -> 5+10-5+1=11, n=10 ->
+  // 210+45-10+1=246, n=12 -> 495+66-12+1=550.
   const closedForm = (n) => {
     const C = (a, b) => {
       if (b < 0 || b > a) return 0;
@@ -319,7 +323,7 @@ test('a fully-triangulated convex n-gon (every diagonal drawn) matches the close
     return C(n, 4) + C(n, 2) - n + 1;
   };
 
-  for (const [n, expectedTotal] of [[5, 11], [10, 246], [12, 550]]) {
+  for (const [n, expectedTotal] of [[4, 4], [5, 11], [10, 246], [12, 550]]) {
     assert.strictEqual(closedForm(n), expectedTotal, `sanity check on the formula itself for n=${n}`);
     const graph = buildConvexPolygonAllDiagonals(n);
     const { histogram } = computeFaces(graph);
