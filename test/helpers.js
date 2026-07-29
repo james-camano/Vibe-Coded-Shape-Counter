@@ -6,6 +6,7 @@
 // never mistaken for one by Node's test runner.
 
 import { Graph } from '../js/graph.js';
+import { pointInPolygon } from '../js/geometry.js';
 
 // Adds a regular n-gon to an existing graph (so multi-component test graphs
 // can combine several shapes in one `Graph`) and returns its vertices.
@@ -137,17 +138,4 @@ export function edgeSignatures(graph) {
 
 function edgeKey(a, b) {
   return a < b ? `${a}-${b}` : `${b}-${a}`;
-}
-
-function pointInPolygon(point, polygon) {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const vi = polygon[i];
-    const vj = polygon[j];
-    const straddlesRay = vi.y > point.y !== vj.y > point.y;
-    if (!straddlesRay) continue;
-    const xAtIntersection = ((vj.x - vi.x) * (point.y - vi.y)) / (vj.y - vi.y) + vi.x;
-    if (point.x < xAtIntersection) inside = !inside;
-  }
-  return inside;
 }
