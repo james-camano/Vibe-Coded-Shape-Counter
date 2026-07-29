@@ -24,7 +24,12 @@ import globals from 'globals';
 export default [
   js.configs.recommended,
   {
-    ignores: ['node_modules/**'],
+    // .claude/** covers this harness's own worktree checkouts for
+    // background agents (nested under .claude/worktrees/ when several are
+    // active at once) -- those are separate git checkouts of this same
+    // repo, not files belonging to it, and linting them from a parent
+    // checkout is both redundant and misleading.
+    ignores: ['node_modules/**', '.claude/**'],
   },
   {
     files: ['js/**/*.js'],
