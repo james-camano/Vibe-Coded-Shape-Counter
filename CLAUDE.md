@@ -5,8 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 - `npm start` — serves the app locally via a zero-dependency static file server (`server.js`) at http://localhost:8080. There is no build step: plain ES modules in the browser, p5.js loaded from a CDN `<script>` tag in `index.html`.
-- `npm test` — runs the full suite (`node --test test/graph.test.js test/geometry.test.js test/faces.test.js test/combos.test.js test/history.test.js test/edit-mode.test.js`).
-- Run a single test file: `node --test test/faces.test.js` (or `combos.test.js` / `graph.test.js` / `geometry.test.js` / `history.test.js` / `edit-mode.test.js`).
+- `npm test` — runs the full suite (`node --test test/graph.test.js test/geometry.test.js test/grid.test.js test/faces.test.js test/combos.test.js test/history.test.js test/edit-mode.test.js`).
+- Run a single test file: `node --test test/faces.test.js` (or `combos.test.js` / `graph.test.js` / `geometry.test.js` / `grid.test.js` / `history.test.js` / `edit-mode.test.js`).
 - Run a single test case: `node --test --test-name-pattern="<substring of the test name>" test/faces.test.js`.
 - No linter or formatter is configured.
 
