@@ -43,7 +43,7 @@ test('a pendant edge pointing OUTWARD from a shape does not affect its face', ()
   assert.deepStrictEqual(histogram, { 3: 1 });
 });
 
-test('a pendant edge pointing INWARD, into a shape\'s own interior angle, still leaves it a clean face', () => {
+test("a pendant edge pointing INWARD, into a shape's own interior angle, still leaves it a clean face", () => {
   // Regression test: this is the exact case that exposed a real bug. A
   // pendant that geometrically sits inside a shape's own interior angle (not
   // just dangling off to the side) makes the raw traced boundary revisit its
@@ -154,7 +154,11 @@ test('BUG FIX regression: a rectangle with a collinear midpoint on two opposite 
   const { histogram, cells } = computeFaces(graph);
   assert.deepStrictEqual(histogram, { 4: 1 });
   assert.strictEqual(cells[0].sides, 4);
-  assert.strictEqual(cells[0].boundary.length, 6, 'the raw traced boundary still has all 6 vertices, for rendering');
+  assert.strictEqual(
+    cells[0].boundary.length,
+    6,
+    'the raw traced boundary still has all 6 vertices, for rendering'
+  );
 });
 
 test('two side-by-side rectangles, each split by a midpoint on top and bottom, are both tallied as quads', () => {
@@ -323,8 +327,17 @@ test('a fully-triangulated convex n-gon (every diagonal drawn) matches the close
     return C(n, 4) + C(n, 2) - n + 1;
   };
 
-  for (const [n, expectedTotal] of [[4, 4], [5, 11], [10, 246], [12, 550]]) {
-    assert.strictEqual(closedForm(n), expectedTotal, `sanity check on the formula itself for n=${n}`);
+  for (const [n, expectedTotal] of [
+    [4, 4],
+    [5, 11],
+    [10, 246],
+    [12, 550],
+  ]) {
+    assert.strictEqual(
+      closedForm(n),
+      expectedTotal,
+      `sanity check on the formula itself for n=${n}`
+    );
     const graph = buildConvexPolygonAllDiagonals(n);
     const { histogram } = computeFaces(graph);
     const total = Object.values(histogram).reduce((sum, count) => sum + count, 0);
@@ -400,7 +413,11 @@ test('9.6: a wheel of many rim triangles always gives N clean triangles, evenly 
   // remaining ~358 degrees -- forces the angle-sort to correctly order
   // several near-identical angles right next to each other.
   const clusteredDegrees = [
-    40, 40.4, 40.8, 41.2, 41.6, // the tight cluster
+    40,
+    40.4,
+    40.8,
+    41.2,
+    41.6, // the tight cluster
     ...Array.from({ length: 19 }, (_, i) => 60 + i * (300 / 19)), // the rest, spread out
   ];
   assert.strictEqual(clusteredDegrees.length, 24);

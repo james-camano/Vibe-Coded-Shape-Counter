@@ -22,7 +22,12 @@ test('distance computes euclidean distance', () => {
 });
 
 test('segSegIntersection finds the crossing point of two segments', () => {
-  const hit = segSegIntersection({ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }, { x: 10, y: 0 });
+  const hit = segSegIntersection(
+    { x: 0, y: 0 },
+    { x: 10, y: 10 },
+    { x: 0, y: 10 },
+    { x: 10, y: 0 }
+  );
   assert.ok(hit);
   assert.ok(Math.abs(hit.point.x - 5) < 1e-9);
   assert.ok(Math.abs(hit.point.y - 5) < 1e-9);
@@ -178,7 +183,11 @@ test('9.2: two long, nearly-parallel edges crossing at a shallow angle are still
   // 4 corner vertices + 1 crossing vertex; each original edge split in two.
   assert.strictEqual(graph.vertices.size, 5);
   assert.strictEqual(graph.edges.size, 4);
-  assert.strictEqual(result.removedEdges.length, 1, 'the first edge should have been split by the crossing');
+  assert.strictEqual(
+    result.removedEdges.length,
+    1,
+    'the first edge should have been split by the crossing'
+  );
 
   const crossingVertex = graph.findVertexNear(500, 510, 1);
   assert.ok(crossingVertex, 'a vertex should exist near the shallow crossing point (500, 510)');
@@ -195,8 +204,16 @@ test('9.3: near-miss -- two long, nearly-collinear segments with a constant perp
   graph.addEdgeWithSplitting(0, 500, 1000, 500.02, 0.1);
   const result = graph.addEdgeWithSplitting(0, 520, 1000, 520.02, 0.1);
 
-  assert.strictEqual(result.newVertices.length, 2, 'both endpoints of the second edge are new -- no snapping, no splitting');
-  assert.strictEqual(result.removedEdges.length, 0, 'nothing should have been split: there is no real crossing');
+  assert.strictEqual(
+    result.newVertices.length,
+    2,
+    'both endpoints of the second edge are new -- no snapping, no splitting'
+  );
+  assert.strictEqual(
+    result.removedEdges.length,
+    0,
+    'nothing should have been split: there is no real crossing'
+  );
   assert.strictEqual(graph.vertices.size, 4);
   assert.strictEqual(graph.edges.size, 2, 'two separate, unconnected edges');
 });
@@ -259,7 +276,11 @@ test('9.7: a ~1000-unit edge and a ~3-unit edge crossing it are both split corre
   const result = graph.addEdgeWithSplitting(500, -1.5, 500, 1.5, 0.1); // the short edge, crossing it at (500, 0)
 
   assert.strictEqual(graph.vertices.size, 5, '4 endpoints + 1 crossing vertex');
-  assert.strictEqual(graph.edges.size, 4, 'both the long and short edge split in two by the crossing');
+  assert.strictEqual(
+    graph.edges.size,
+    4,
+    'both the long and short edge split in two by the crossing'
+  );
   assert.strictEqual(result.removedEdges.length, 1, 'the long edge was split');
 
   const crossingVertex = graph.findVertexNear(500, 0, 0.5);

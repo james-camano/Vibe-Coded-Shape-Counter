@@ -162,7 +162,13 @@ export class Graph {
       // Didn't actually move -- e.g. a plain click that picked the vertex up
       // and put it back down without dragging. No-op, so this doesn't churn
       // edge ids or push a no-op entry onto the UI's undo history.
-      return { newVertices: [], newEdges: [], removedEdges: [], movedVertices: [], removedVertices: [] };
+      return {
+        newVertices: [],
+        newEdges: [],
+        removedEdges: [],
+        movedVertices: [],
+        removedVertices: [],
+      };
     }
 
     const newVertices = [];
@@ -191,13 +197,26 @@ export class Graph {
         if (neighborId === mergeTarget.id) continue; // would self-loop on the target: drop
         if (this.hasEdgeBetween(mergeTarget.id, neighborId)) continue; // would duplicate: drop
         const neighbor = this.vertices.get(neighborId);
-        const result = this.addEdgeWithSplitting(mergeTarget.x, mergeTarget.y, neighbor.x, neighbor.y, snapRadius);
+        const result = this.addEdgeWithSplitting(
+          mergeTarget.x,
+          mergeTarget.y,
+          neighbor.x,
+          neighbor.y,
+          snapRadius
+        );
         newVertices.push(...result.newVertices);
         newEdges.push(...result.newEdges);
         removedEdges.push(...result.removedEdges);
       }
 
-      return { newVertices, newEdges, removedEdges, movedVertices, removedVertices, survivor: mergeTarget };
+      return {
+        newVertices,
+        newEdges,
+        removedEdges,
+        movedVertices,
+        removedVertices,
+        survivor: mergeTarget,
+      };
     }
 
     vertex.x = targetX;
@@ -212,13 +231,26 @@ export class Graph {
 
     for (const [neighborId] of neighborEntries) {
       const neighbor = this.vertices.get(neighborId);
-      const result = this.addEdgeWithSplitting(vertex.x, vertex.y, neighbor.x, neighbor.y, snapRadius);
+      const result = this.addEdgeWithSplitting(
+        vertex.x,
+        vertex.y,
+        neighbor.x,
+        neighbor.y,
+        snapRadius
+      );
       newVertices.push(...result.newVertices);
       newEdges.push(...result.newEdges);
       removedEdges.push(...result.removedEdges);
     }
 
-    return { newVertices, newEdges, removedEdges, movedVertices, removedVertices, survivor: vertex };
+    return {
+      newVertices,
+      newEdges,
+      removedEdges,
+      movedVertices,
+      removedVertices,
+      survivor: vertex,
+    };
   }
 
   // The single high-level entry point the UI calls when a drag completes.
@@ -416,7 +448,8 @@ export class Graph {
 export function undoAction(graph, action) {
   for (const edge of action.newEdges) graph.removeEdge(edge.id);
   for (const vertex of action.newVertices) graph.removeVertex(vertex.id);
-  for (const vertex of action.removedVertices ?? []) graph._restoreVertex(vertex.id, vertex.x, vertex.y);
+  for (const vertex of action.removedVertices ?? [])
+    graph._restoreVertex(vertex.id, vertex.x, vertex.y);
   for (const edge of action.removedEdges) graph.addEdgeRaw(edge.a, edge.b);
   for (const move of action.movedVertices ?? []) {
     const vertex = graph.vertices.get(move.id);

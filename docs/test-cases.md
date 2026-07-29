@@ -67,7 +67,7 @@ An L-shape or star-outline drawn as one simple (non-self-intersecting) polygon. 
 
 **10.2 Larger grid (15×15 or 20×20).** Should reliably force truncation. Confirms the time budget actually bounds wall-clock time (no multi-second or indefinite freeze) and that partial results are still returned.
 
-**10.3 Dense triangulated grid (diagonal-split squares).** An 8×8 (or 6×6) grid where each square is additionally split by one diagonal, doubling cell count (128 or 72 small triangles). More, smaller cells per unit area than a plain quad grid — probes where the time-budget threshold sits relative to cell *density*, not just cell count.
+**10.3 Dense triangulated grid (diagonal-split squares).** An 8×8 (or 6×6) grid where each square is additionally split by one diagonal, doubling cell count (128 or 72 small triangles). More, smaller cells per unit area than a plain quad grid — probes where the time-budget threshold sits relative to cell _density_, not just cell count.
 
 **10.4 Large convex n-gon with all diagonals (n=10 or 12).** Combines heavy crossing-cascade load (many simultaneous crossings as diagonals are added) with a large resulting face count (246 or 550 bounded faces per the §3 formula), stressing both the split logic and the combo time budget together. Live face stats must remain exact at these sizes regardless of combo truncation.
 
@@ -78,7 +78,7 @@ An L-shape or star-outline drawn as one simple (non-self-intersecting) polygon. 
 - Exactly one unbounded face exists per drawing, no matter how many connected components.
 - A bounded region with a hole (disjoint boundary loops) is never tallied as a simple n-gon.
 - A self-touching ("pinch") merged boundary is never reported as a valid combo.
-- Truncated combo results are always a valid *subset* of the true full combo list — never containing an invalid entry, only an incomplete one.
+- Truncated combo results are always a valid _subset_ of the true full combo list — never containing an invalid entry, only an incomplete one.
 - Live face stats are always exact and completely independent of the combo time budget.
 - A cell or combo's reported side count is always the count of genuine (non-negligible-turn) corners, never the raw traced-boundary vertex count — collinear pass-through points, however they arose, are never counted as sides.
 
@@ -89,4 +89,4 @@ Two specific claims about pinches were checked by hand during design and turned 
 - A pendant edge drawn into a face's own interior **does** create a genuine pinch in the raw traced boundary (this was verified false in an earlier draft of this document, then found to actually occur once implementation exposed it) — the fix is `faces.js`'s `stripBridgeDetours`, which cancels bridge out-and-back detours before the pinch/side-count checks run. Encoded as `'a dangling pendant edge off a triangle...'` and the inside-pointing variant in `test/faces.test.js`. See `algorithms.md` §1 for the full worked example.
 - Merging 3 of 4 unit squares in a 2×2 grid (an L-tromino) does **not** pinch at the shared center vertex — it produces a clean octagon. (An earlier design draft claimed this pinches; verified false by hand-tracing.)
 
-The verified *working* pinch construction — 7 specific cells in a 4×4 grid, chosen so two diagonal cells at a shared vertex are included, their two other neighbors at that vertex excluded, and connectivity maintained via a path around the outside — is described in `algorithms.md` §2 and encoded directly in `test/combos.test.js` via `testMerge()` on that exact cell subset (looked up by centroid, not by enumeration order, since enumeration order is an implementation detail).
+The verified _working_ pinch construction — 7 specific cells in a 4×4 grid, chosen so two diagonal cells at a shared vertex are included, their two other neighbors at that vertex excluded, and connectivity maintained via a path around the outside — is described in `algorithms.md` §2 and encoded directly in `test/combos.test.js` via `testMerge()` on that exact cell subset (looked up by centroid, not by enumeration order, since enumeration order is an implementation detail).

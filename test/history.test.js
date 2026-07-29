@@ -29,11 +29,19 @@ test('undoing a triangle one edge at a time removes it completely, in reverse or
   assert.strictEqual(graph.edges.size, 2);
 
   undoAction(graph, history.pop()); // undo B-C
-  assert.strictEqual(graph.vertices.size, 2, 'undoing B-C should also remove the vertex it created (C)');
+  assert.strictEqual(
+    graph.vertices.size,
+    2,
+    'undoing B-C should also remove the vertex it created (C)'
+  );
   assert.strictEqual(graph.edges.size, 1);
 
   undoAction(graph, history.pop()); // undo A-B
-  assert.strictEqual(graph.vertices.size, 0, 'undoing the first edge should return to a fully empty graph');
+  assert.strictEqual(
+    graph.vertices.size,
+    0,
+    'undoing the first edge should return to a fully empty graph'
+  );
   assert.strictEqual(graph.edges.size, 0);
 });
 
@@ -118,9 +126,20 @@ test('undoing every connection of a 5th vertex restores the exact prior K4 -- in
   // on a coincidentally-clean layout.
   assert.strictEqual(spokeToA.removedEdges.length, 0);
   assert.strictEqual(spokeToB.removedEdges.length, 0);
-  assert.strictEqual(spokeToC.removedEdges.length, 1, 'E-C should have crossed and split an existing half-diagonal');
-  assert.strictEqual(spokeToD.removedEdges.length, 1, 'E-D should have crossed and split an existing half-diagonal');
-  assert.ok(graph.vertices.size > k4VertexIds.size + 1, 'expected extra crossing vertices beyond E itself');
+  assert.strictEqual(
+    spokeToC.removedEdges.length,
+    1,
+    'E-C should have crossed and split an existing half-diagonal'
+  );
+  assert.strictEqual(
+    spokeToD.removedEdges.length,
+    1,
+    'E-D should have crossed and split an existing half-diagonal'
+  );
+  assert.ok(
+    graph.vertices.size > k4VertexIds.size + 1,
+    'expected extra crossing vertices beyond E itself'
+  );
 
   // Undo all 4 of E's connections (LIFO, same as repeatedly clicking Undo).
   undoAction(graph, history.pop()); // spokeToD
@@ -129,7 +148,11 @@ test('undoing every connection of a 5th vertex restores the exact prior K4 -- in
   undoAction(graph, history.pop()); // spokeToA -- this is what finally removes E
 
   assert.strictEqual(graph.vertices.has(E.id), false);
-  assert.deepStrictEqual(new Set(graph.vertices.keys()), k4VertexIds, 'vertex set should exactly match K4 again');
+  assert.deepStrictEqual(
+    new Set(graph.vertices.keys()),
+    k4VertexIds,
+    'vertex set should exactly match K4 again'
+  );
   assert.deepStrictEqual(
     edgeSignatures(graph),
     k4EdgeSignatures,
