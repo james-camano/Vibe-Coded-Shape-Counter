@@ -12,7 +12,7 @@
 // especially the nested-component containment pass) are easy to get subtly
 // wrong, so the comments here point at exactly where and why.
 
-import { countGeometricSides } from './geometry.js';
+import { countGeometricSides, pointInPolygon } from './geometry.js';
 
 const AREA_EPSILON = 1e-9;
 const ANGLE_EPSILON = 1e-9;
@@ -331,18 +331,4 @@ function computeRepresentativePoint(graph, cycle) {
   const midY = (p.y + q.y) / 2;
 
   return { x: midX + leftNormalX * offset, y: midY + leftNormalY * offset };
-}
-
-// Standard ray-casting point-in-polygon test.
-function pointInPolygon(point, polygon) {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const vi = polygon[i];
-    const vj = polygon[j];
-    const straddlesRay = vi.y > point.y !== vj.y > point.y;
-    if (!straddlesRay) continue;
-    const xAtIntersection = ((vj.x - vi.x) * (point.y - vi.y)) / (vj.y - vi.y) + vi.x;
-    if (point.x < xAtIntersection) inside = !inside;
-  }
-  return inside;
 }
