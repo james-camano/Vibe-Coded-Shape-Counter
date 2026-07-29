@@ -58,8 +58,8 @@ new p5((p) => {
   // the same isDragging-reset invariant twice.
   const state = {
     // Whether dragging on the canvas is currently allowed to create
-    // vertices/edges. Toggled from the menu checkbox or the "D" key; the
-    // ghost vertex preview only shows while this is on. Undo/Clear never
+    // vertices/edges. Toggled from the menu's mode slider or the "M" key;
+    // the ghost vertex preview only shows while this is on. Undo/Clear never
     // touch this -- only the toggle itself does.
     drawMode: true,
 
@@ -160,12 +160,12 @@ new p5((p) => {
 
     const key = event.key.toLowerCase();
 
-    if (key === 'd') {
+    if (key === 'm') {
       setDrawMode(!state.drawMode);
       return;
     }
 
-    if (key === 'm') {
+    if (key === 'd') {
       state.chainAnchor = null; // ui.md (ii): break the chain, next action places a lone vertex
       return;
     }
