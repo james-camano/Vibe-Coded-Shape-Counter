@@ -15,6 +15,8 @@
 // specific claims from an earlier design draft that turned out to be wrong
 // on inspection and had to be corrected.
 
+import { countGeometricSides } from './geometry.js';
+
 const DEFAULT_BUDGET_MS = 500;
 const BUDGET_CHECK_INTERVAL = 200;
 
@@ -88,15 +90,14 @@ export function buildFaceAdjacency(cells) {
 // a real user found it counterintuitive). The reported `sides` is instead
 // the count of GENUINE corners: walk the validated cycle's actual (x, y)
 // points and count only vertices where the turn between the incoming and
-// outgoing edge is non-negligible (see `countGeometricSides` below).
+// outgoing edge is non-negligible, via `countGeometricSides` (`geometry.js`).
 //
-// NOTE ON SCOPE: this geometric collapse applies only to merged (combo)
-// side-counts. `faces.js`'s live per-cell tally is NOT geometrically
-// simplified -- a single minimal face that happens to have a collinear
-// pass-through vertex on one side (e.g. from a T-junction) still reports its
-// raw vertex count. Deliberately scoped this way for now: the reported bug
-// was specifically about merged regions, and fixing the live tally too would
-// be a separate, broader change to `faces.js` itself.
+// `faces.js`'s live per-cell tally uses the exact same `countGeometricSides`
+// helper for the exact same reason -- a single minimal face with a collinear
+// pass-through vertex on one side (e.g. from a T-junction) is just as
+// visually misleading raw-counted as a merged combo is. The two modules
+// share the helper via `geometry.js` rather than one importing the other, to
+// keep `faces.js` and `combos.js` decoupled from each other.
 export function testMerge(subsetIds, cells) {
   const positionKey = (cellIndex, position) => `${cellIndex}:${position}`;
 
@@ -176,54 +177,13 @@ export function testMerge(subsetIds, cells) {
   return { valid: true, sides: countGeometricSides(cycles[0].map((v) => v.point)), boundary: cycles[0] };
 }
 
-const COLLINEAR_EPSILON = 1e-9; // matches faces.js's AREA_EPSILON/ANGLE_EPSILON convention
-
-// Counts genuine corners in a closed polygon given as points in cyclic
-// boundary order. A point counts as a corner only if the turn from its
-// incoming edge to its outgoing edge is non-negligible; a "flat" (180
-// degree) pass-through point -- where cancellation removed a shared edge but
-// left its endpoint on the boundary -- does not.
-//
-// `sinAngle` below is exactly sin(theta) for the turn at `curr` (the cross
-// product of the two edge vectors, normalized by their lengths), so this is
-// scale-invariant and doesn't need a different tolerance for a tiny merge
-// versus a huge one.
-//
-// Checked purely locally, against each vertex's own immediate RAW neighbors
-// -- never an already-collapsed neighbor -- which is sufficient even when
-// several consecutive points lie on the same straight run (e.g. 3+ cells
-// merged in a row): collinearity between any two vectors on one line holds
-// pairwise regardless of how many other points sit on that line, so no
-// cascading/iterative pass is needed.
-//
-// A valid `testMerge` result is always the boundary of >=2 unioned real,
-// positive-area planar cells, i.e. a genuine simple polygon enclosing
-// positive area -- which can never collapse to fewer than 3 corners (2 or
-// fewer corners is only possible for a degenerate doubled line, zero area).
-function countGeometricSides(points) {
-  const n = points.length;
-  let corners = 0;
-
-  for (let i = 0; i < n; i++) {
-    const prev = points[(i - 1 + n) % n];
-    const curr = points[i];
-    const next = points[(i + 1) % n];
-
-    const inX = curr.x - prev.x;
-    const inY = curr.y - prev.y;
-    const outX = next.x - curr.x;
-    const outY = next.y - curr.y;
-
-    const cross = inX * outY - inY * outX;
-    const inLength = Math.hypot(inX, inY);
-    const outLength = Math.hypot(outX, outY);
-    const sinAngle = cross / (inLength * outLength);
-
-    if (Math.abs(sinAngle) > COLLINEAR_EPSILON) corners++;
-  }
-
-  return corners;
-}
+// `countGeometricSides` itself (the walk described in Step 4 above) now
+// lives in `geometry.js`, shared with `faces.js` -- see that module for the
+// implementation notes. A valid `testMerge` result is always the boundary of
+// >=2 unioned real, positive-area planar cells, i.e. a genuine simple
+// polygon enclosing positive area -- which can never collapse to fewer than
+// 3 corners (2 or fewer corners is only possible for a degenerate doubled
+// line, zero area).
 
 // Enumerates every connected subset (size >= 2) of the face-adjacency graph
 // and tallies the valid merges by side count. This is Wernicke's ESU

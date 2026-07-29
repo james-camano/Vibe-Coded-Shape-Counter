@@ -63,6 +63,15 @@ new p5((p) => {
   // started on the canvas rather than the menu).
   let isDragging = false;
 
+  // Edit Mode's counterpart to `chainAnchor`: the vertex currently being
+  // dragged (null when not dragging one). Set on mousePressed when
+  // `!drawMode` and the press lands on an existing vertex; the graph itself
+  // is untouched until mouseReleased commits the move via
+  // graph.moveVertex() -- until then this only drives the live preview
+  // (see vertexRenderPos), so dragging never triggers a live recompute,
+  // only the commit on release does.
+  let draggedVertex = null;
+
   // 'none' | 'square' | 'isomorphic'. Purely a drawing/snapping aid -- never
   // touches the Graph model, so switching or resizing it never changes the
   // drawn shapes.
@@ -77,7 +86,7 @@ new p5((p) => {
   let tallyBody, comboStatusEl, undoBtn, clearBtn;
   let gridSelect, gridSpacingSelect;
   let menuToggleBtn, menuContent;
-  let drawModeCheckbox, drawModeHint, undoKeyHint;
+  let drawModeCheckbox, drawModeHint, editModeHint, undoKeyHint;
 
   let canvasElt;
 
@@ -96,6 +105,7 @@ new p5((p) => {
     menuContent = document.getElementById('menu-content');
     drawModeCheckbox = document.getElementById('draw-mode-checkbox');
     drawModeHint = document.getElementById('draw-mode-hint');
+    editModeHint = document.getElementById('edit-mode-hint');
     undoKeyHint = document.getElementById('undo-key-hint');
     undoKeyHint.textContent = /Mac|iPod|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
 
@@ -165,11 +175,23 @@ new p5((p) => {
     // not just by coordinate range.
     if (event.target !== canvasElt) return;
     if (!isInsideCanvas(p.mouseX, p.mouseY)) return;
-    if (!drawMode) return;
-    isDragging = true;
+
+    if (drawMode) {
+      isDragging = true;
+      return;
+    }
+
+    // Edit Mode: a press only starts something if it lands on an existing
+    // vertex -- Edit Mode never creates new vertices/edges by itself.
+    draggedVertex = graph.findVertexNear(p.mouseX, p.mouseY, SNAP_RADIUS);
   };
 
   p.mouseReleased = (event) => {
+    if (draggedVertex) {
+      finishVertexDrag(event);
+      return;
+    }
+
     if (!isDragging) return;
     isDragging = false;
     if (event.target !== canvasElt) return; // released over the menu: abandon
@@ -211,6 +233,30 @@ new p5((p) => {
     recomputeAll();
   };
 
+  // Commits an Edit Mode vertex drag: the graph itself was never touched
+  // during the drag (only the live preview was), so this is the one point
+  // where the move actually happens -- and the only point where the tally
+  // needs to update, per ui.md's Edit Mode spec.
+  function finishVertexDrag(event) {
+    const vertexId = draggedVertex.id;
+    draggedVertex = null;
+    if (event.target !== canvasElt) return; // released over the menu: abandon, no move
+
+    const dropPoint = snapPoint(p.mouseX, p.mouseY, vertexId);
+    const result = graph.moveVertex(vertexId, dropPoint.x, dropPoint.y, SNAP_RADIUS);
+    const changedAnything =
+      result.newVertices.length > 0 ||
+      result.newEdges.length > 0 ||
+      result.removedEdges.length > 0 ||
+      result.movedVertices.length > 0 ||
+      result.removedVertices.length > 0;
+    if (changedAnything) {
+      history.push(result);
+    }
+
+    recomputeAll();
+  }
+
   function isInsideCanvas(x, y) {
     return x >= 0 && x <= p.width && y >= 0 && y <= p.height;
   }
@@ -225,6 +271,7 @@ new p5((p) => {
     drawMode = value;
     drawModeCheckbox.checked = value;
     drawModeHint.hidden = !value;
+    editModeHint.hidden = value;
   }
 
   function undo() {
@@ -232,6 +279,10 @@ new p5((p) => {
     if (!last) return;
 
     chainAnchor = null; // the anchor may be the very vertex this undo removes
+    draggedVertex = null; // ditto for a vertex mid-drag in Edit Mode
+    // A stale `true` here would let a mouse-up that started before this
+    // undo still complete afterward, mutating the now-different graph.
+    isDragging = false;
     undoAction(graph, last);
 
     recomputeAll();
@@ -248,6 +299,13 @@ new p5((p) => {
     graph = new Graph();
     history = [];
     chainAnchor = null;
+    draggedVertex = null;
+    // A stale `true` here would let a mouse-up that started before Clear
+    // still complete afterward, silently repopulating the graph Clear was
+    // just asked to empty (draw mode: a stray isolated vertex; edit mode is
+    // already safe via draggedVertex above, since mouseReleased checks that
+    // first regardless of isDragging).
+    isDragging = false;
     recomputeAll();
   }
 
@@ -330,16 +388,32 @@ new p5((p) => {
     p.stroke(60);
     p.strokeWeight(2);
     for (const edge of graph.edges.values()) {
-      const a = graph.vertices.get(edge.a);
-      const b = graph.vertices.get(edge.b);
+      const a = vertexRenderPos(edge.a);
+      const b = vertexRenderPos(edge.b);
       p.line(a.x, a.y, b.x, b.y);
     }
 
     p.noStroke();
-    p.fill(30);
     for (const vertex of graph.vertices.values()) {
-      p.circle(vertex.x, vertex.y, VERTEX_DIAMETER);
+      const pos = vertexRenderPos(vertex.id);
+      const isDraggedOntoAnother = draggedVertex && vertex.id === draggedVertex.id && pos.onVertex;
+      p.fill(...(isDraggedOntoAnother ? GHOST_SNAP_COLOR : [30]));
+      p.circle(pos.x, pos.y, VERTEX_DIAMETER);
     }
+  }
+
+  // Both a graph edge's endpoints and a vertex's own render position go
+  // through here, so an Edit Mode drag previews its incident edges moving
+  // with it for free -- no separate/duplicate edge-drawing path. Returns
+  // the live drag-preview position (snapped, possibly onto another vertex
+  // -- see snapPoint) for the vertex currently being dragged, else its real
+  // stored position. The underlying graph is untouched until the drag
+  // commits on release (see finishVertexDrag), so this is purely visual.
+  function vertexRenderPos(vertexId) {
+    if (draggedVertex && vertexId === draggedVertex.id) {
+      return snapPoint(p.mouseX, p.mouseY, vertexId);
+    }
+    return graph.vertices.get(vertexId);
   }
 
   // Follows the pointer as a preview of where the next click/drag will
@@ -376,8 +450,8 @@ new p5((p) => {
   // callers (the ghost vertex) whether this landed on an existing vertex, so
   // they can indicate "this click connects" distinctly from "this click
   // starts something new."
-  function snapPoint(x, y) {
-    const vertexSnap = graph.findVertexNear(x, y, SNAP_RADIUS);
+  function snapPoint(x, y, excludeVertexId = null) {
+    const vertexSnap = graph.findVertexNear(x, y, SNAP_RADIUS, excludeVertexId);
     if (vertexSnap) return { x: vertexSnap.x, y: vertexSnap.y, onVertex: true };
     if (gridType === 'square') return { ...nearestSquareGridPoint(x, y, gridSpacing), onVertex: false };
     if (gridType === 'isomorphic') return { ...nearestIsomorphicGridPoint(x, y, gridSpacing), onVertex: false };

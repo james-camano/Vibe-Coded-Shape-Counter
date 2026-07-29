@@ -31,11 +31,15 @@ export class Graph {
 
   // Nearest vertex within `radius` of (x, y), or null. Used both for
   // snap-to-vertex while dragging and for de-duplicating new vertices created
-  // at computed crossing points.
-  findVertexNear(x, y, radius = DEFAULT_SNAP_RADIUS) {
+  // at computed crossing points. `excludeId`, if given, skips that vertex --
+  // needed by moveVertex, whose target vertex is still sitting at its OLD
+  // position in this map while a drag is in progress, so without exclusion a
+  // vertex that's barely moved would trivially "snap to itself."
+  findVertexNear(x, y, radius = DEFAULT_SNAP_RADIUS, excludeId = null) {
     let closest = null;
     let closestDistance = Infinity;
     for (const vertex of this.vertices.values()) {
+      if (vertex.id === excludeId) continue;
       const d = distance(vertex, { x, y });
       if (d <= radius && d < closestDistance) {
         closest = vertex;
@@ -87,6 +91,109 @@ export class Graph {
     }
     this.adjacency.delete(vertexId);
     this.vertices.delete(vertexId);
+  }
+
+  // Recreates a vertex with an EXPLICIT id rather than the next
+  // auto-incremented one. Used only by undoAction, to bring back a vertex
+  // that moveVertex's merge branch deleted -- the removedEdges undoAction
+  // also restores still reference that vertex's original id, so it has to
+  // exist again, under that same id, before those edges are re-added.
+  _restoreVertex(id, x, y) {
+    const vertex = { id, x, y };
+    this.vertices.set(id, vertex);
+    this.adjacency.set(id, new Map());
+    if (id >= this._nextVertexId) this._nextVertexId = id + 1;
+    return vertex;
+  }
+
+  // Edit Mode's entry point: moves vertex `vertexId` to (targetX, targetY),
+  // or -- if that lands within `snapRadius` of a DIFFERENT existing vertex --
+  // merges it into that vertex instead. Either way, every incident edge is
+  // re-threaded through addEdgeWithSplitting against its new straight-line
+  // geometry, exactly as if freshly drawn: both endpoints already exist at
+  // their exact coordinates, so addEdgeWithSplitting's own snap-to-nearest
+  // resolves back to those same vertices rather than creating duplicates,
+  // and any crossing/T-junction the move introduces gets split same as
+  // normal drawing -- no separate geometry code needed here. Two edges that
+  // share the moved vertex as an endpoint never register as "crossing" each
+  // other (addEdgeWithSplitting's own crossing search already skips edges
+  // touching either endpoint of the segment being inserted), so a vertex's
+  // own fan of incident edges can never falsely split against itself.
+  //
+  // Merging drops, rather than recreates, any edge that would become a
+  // self-loop (merging onto one of the vertex's own neighbors) or a
+  // duplicate (merging onto a vertex already connected to one of its
+  // neighbors) -- this is the "coincident edges get deleted" merge rule.
+  //
+  // Returns a superset of addEdgeWithSplitting's { newVertices, newEdges,
+  // removedEdges } shape, plus movedVertices/removedVertices, so undoAction
+  // can reverse a move exactly like any other edit.
+  moveVertex(vertexId, targetX, targetY, snapRadius = DEFAULT_SNAP_RADIUS) {
+    const vertex = this.vertices.get(vertexId);
+    const fromX = vertex.x;
+    const fromY = vertex.y;
+
+    if (targetX === fromX && targetY === fromY) {
+      // Didn't actually move -- e.g. a plain click that picked the vertex up
+      // and put it back down without dragging. No-op, so this doesn't churn
+      // edge ids or push a no-op entry onto the UI's undo history.
+      return { newVertices: [], newEdges: [], removedEdges: [], movedVertices: [], removedVertices: [] };
+    }
+
+    const newVertices = [];
+    const newEdges = [];
+    const removedEdges = [];
+    const movedVertices = [];
+    const removedVertices = [];
+
+    // Snapshot BEFORE mutating -- removeEdge below shrinks the adjacency map
+    // we'd otherwise be iterating live. Every incident edge has to come down
+    // first regardless of which branch follows: a still-attached edge can't
+    // be re-threaded.
+    const neighborEntries = [...this.adjacency.get(vertexId)]; // [[neighborId, edgeId], ...]
+    for (const [, edgeId] of neighborEntries) {
+      removedEdges.push(this.edges.get(edgeId));
+      this.removeEdge(edgeId);
+    }
+
+    const mergeTarget = this.findVertexNear(targetX, targetY, snapRadius, vertexId);
+
+    if (mergeTarget) {
+      removedVertices.push({ id: vertex.id, x: fromX, y: fromY });
+      this.removeVertex(vertexId); // already edge-less at this point
+
+      for (const [neighborId] of neighborEntries) {
+        if (neighborId === mergeTarget.id) continue; // would self-loop on the target: drop
+        if (this.hasEdgeBetween(mergeTarget.id, neighborId)) continue; // would duplicate: drop
+        const neighbor = this.vertices.get(neighborId);
+        const result = this.addEdgeWithSplitting(mergeTarget.x, mergeTarget.y, neighbor.x, neighbor.y, snapRadius);
+        newVertices.push(...result.newVertices);
+        newEdges.push(...result.newEdges);
+        removedEdges.push(...result.removedEdges);
+      }
+
+      return { newVertices, newEdges, removedEdges, movedVertices, removedVertices, survivor: mergeTarget };
+    }
+
+    vertex.x = targetX;
+    vertex.y = targetY;
+    movedVertices.push({ id: vertex.id, fromX, fromY });
+
+    // T-junction at the vertex's OWN new position -- needed even when it has
+    // no neighbors at all (an isolated vertex dragged onto another edge's
+    // interior), which the neighbor-reconnection loop below would never
+    // reach in that case.
+    this._splitEdgesPassingThrough(vertex, newEdges, removedEdges);
+
+    for (const [neighborId] of neighborEntries) {
+      const neighbor = this.vertices.get(neighborId);
+      const result = this.addEdgeWithSplitting(vertex.x, vertex.y, neighbor.x, neighbor.y, snapRadius);
+      newVertices.push(...result.newVertices);
+      newEdges.push(...result.newEdges);
+      removedEdges.push(...result.removedEdges);
+    }
+
+    return { newVertices, newEdges, removedEdges, movedVertices, removedVertices, survivor: vertex };
   }
 
   // The single high-level entry point the UI calls when a drag completes.
@@ -216,6 +323,39 @@ export class Graph {
       const p1 = this.vertices.get(edge.a);
       const p2 = this.vertices.get(edge.b);
       if (pointOnSegmentInterior(vertex, p1, p2, COINCIDENT_VERTEX_EPSILON)) {
+        // `pointOnSegmentInterior` is a TOLERANCE check (within
+        // COINCIDENT_VERTEX_EPSILON of the line), not an exact-collinearity
+        // one -- `vertex` itself might sit up to that epsilon off the true
+        // line through p1-p2. Left as-is, that tiny offset can make the two
+        // resulting split edges fail faces.js/combos.js's much tighter
+        // geometric-corner check (geometry.js's COLLINEAR_EPSILON), which
+        // would report a spurious extra side for what both this check and
+        // the user's eye agree is a straight T-junction. Snapping the
+        // vertex exactly onto the line closes that gap at its root, rather
+        // than trying to loosen the corner-check epsilon to compensate --
+        // see algorithms.md section 4 for why a looser epsilon there can't
+        // fully cover this (the gap widens, not narrows, near an edge's own
+        // endpoint). Safe to mutate in place: `vertex` is either a
+        // brand-new vertex resolved this same call, or the vertex a
+        // moveVertex drag just repositioned -- either way this is its
+        // first and only finalized position for this operation, and the
+        // shift is bounded by COINCIDENT_VERTEX_EPSILON (imperceptible).
+        //
+        // Known simplification, deliberately not handled: if `vertex` is
+        // simultaneously within tolerance of TWO DIFFERENT edges' lines at
+        // once, each qualifying edge snaps it in turn, so the LAST one
+        // (iteration order over `this.edges`) wins and can retroactively
+        // undo an earlier snap's exact collinearity. Confirmed only reachable
+        // by hand-crafting two edges within ~1e-6 units of each other and an
+        // explicit near-zero snapRadius override -- the default snapRadius
+        // (5) already merges anything that close under ordinary use, so this
+        // is a deeper, even-less-reachable variant of the single-T-junction
+        // gap above, not worth the added complexity of resolving multiple
+        // simultaneous snaps.
+        const onLine = projectOntoLine(vertex, p1, p2);
+        vertex.x = onLine.x;
+        vertex.y = onLine.y;
+
         this.removeEdge(edge.id);
         removedEdges.push(edge);
         const first = this.addEdgeRaw(edge.a, vertex.id);
@@ -235,6 +375,15 @@ export class Graph {
 // id -- callers that need to compare graph state across an undo should
 // compare connectivity (which vertices an edge joins), not edge identity.
 //
+// `removedVertices`/`movedVertices` (both optional, default []) extend this
+// to also reverse a moveVertex call: `removedVertices` restores a vertex a
+// merge deleted -- with its ORIGINAL id, via `_restoreVertex`, since
+// `removedEdges` entries for that vertex still reference that id -- and
+// must run before `removedEdges` are re-added. `movedVertices` resets a
+// plain (non-merge) move's position, applied last since it just needs the
+// vertex to still exist. Actions from before moveVertex existed never carry
+// these fields, so this extension changes nothing about undoing them.
+//
 // This is the UI's Undo. It lives here, not in sketch.js, so it can be
 // exercised by the test suite without a DOM/p5 environment -- getting the
 // crossing-split reversal right (removedEdges) is exactly the kind of thing
@@ -242,7 +391,15 @@ export class Graph {
 export function undoAction(graph, action) {
   for (const edge of action.newEdges) graph.removeEdge(edge.id);
   for (const vertex of action.newVertices) graph.removeVertex(vertex.id);
+  for (const vertex of action.removedVertices ?? []) graph._restoreVertex(vertex.id, vertex.x, vertex.y);
   for (const edge of action.removedEdges) graph.addEdgeRaw(edge.a, edge.b);
+  for (const move of action.movedVertices ?? []) {
+    const vertex = graph.vertices.get(move.id);
+    if (vertex) {
+      vertex.x = move.fromX;
+      vertex.y = move.fromY;
+    }
+  }
 }
 
 export function distance(p, q) {
@@ -301,4 +458,20 @@ function pointOnSegmentInterior(point, a, b, eps) {
 
   const t = (apx * abx + apy * aby) / lengthSquared;
   return t > eps && t < 1 - eps;
+}
+
+// The closest point to `point` on the infinite line through a-b. Used to
+// correct a T-junction vertex that `pointOnSegmentInterior` accepted as
+// "close enough" but which isn't exactly on the line, before splitting --
+// see the comment at its call site in `_splitEdgesPassingThrough`.
+function projectOntoLine(point, a, b) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const apx = point.x - a.x;
+  const apy = point.y - a.y;
+
+  const lengthSquared = abx * abx + aby * aby;
+  const t = (apx * abx + apy * aby) / lengthSquared;
+
+  return { x: a.x + t * abx, y: a.y + t * aby };
 }
