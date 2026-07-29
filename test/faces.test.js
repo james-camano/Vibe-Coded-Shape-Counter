@@ -6,6 +6,7 @@ import {
   addRegularPolygon,
   buildRegularPolygonGraph,
   buildGridGraph,
+  buildConvexPolygonAllDiagonals,
   countConnectedComponents,
 } from './helpers.js';
 
@@ -275,6 +276,131 @@ test('a collinear midpoint on a non-axis-aligned side of a single cell still col
 
   const { histogram } = computeFaces(graph);
   assert.deepStrictEqual(histogram, { 3: 1 });
+});
+
+test('a fan triangulation of a convex hexagon gives 4 triangles (n-2), no crash on the shared apex vertex', () => {
+  // docs/test-cases.md section 3 (triangulated regions), the simple case: a
+  // fan of diagonals from ONE vertex of a convex n-gon splits it into exactly
+  // n-2 triangles, no crossings involved at all (every diagonal shares the
+  // apex, so none of them cross each other). For n=6: 4 triangles.
+  const graph = new Graph();
+  const n = 6;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const angle = (2 * Math.PI * i) / n;
+    pts.push(graph.addVertex(100 * Math.cos(angle), 100 * Math.sin(angle)));
+  }
+  for (let i = 0; i < n; i++) {
+    graph.addEdgeRaw(pts[i].id, pts[(i + 1) % n].id); // the hexagon's own sides
+  }
+  for (let i = 2; i < n - 1; i++) {
+    graph.addEdgeRaw(pts[0].id, pts[i].id); // fan diagonals from vertex 0
+  }
+
+  const { histogram, cells } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 3: 4 });
+  assert.strictEqual(cells.length, 4);
+});
+
+test('a fully-triangulated convex n-gon (every diagonal drawn) matches the closed-form face count for n=5, 10, and 12', () => {
+  // docs/test-cases.md section 3's closed-form check: C(n,4) + C(n,2) - n + 1
+  // total bounded faces once every diagonal of a convex n-gon (in GENERIC
+  // position -- see buildConvexPolygonAllDiagonals's own comment on why exact
+  // regularity undercounts this) is drawn and auto-split at every crossing.
+  // Verified values straight from test-cases.md: n=5 -> 5+10-5+1=11,
+  // n=10 -> 210+45-10+1=246, n=12 -> 495+66-12+1=550.
+  const closedForm = (n) => {
+    const C = (a, b) => {
+      if (b < 0 || b > a) return 0;
+      let r = 1;
+      for (let i = 0; i < b; i++) r = (r * (a - i)) / (i + 1);
+      return Math.round(r);
+    };
+    return C(n, 4) + C(n, 2) - n + 1;
+  };
+
+  for (const [n, expectedTotal] of [[5, 11], [10, 246], [12, 550]]) {
+    assert.strictEqual(closedForm(n), expectedTotal, `sanity check on the formula itself for n=${n}`);
+    const graph = buildConvexPolygonAllDiagonals(n);
+    const { histogram } = computeFaces(graph);
+    const total = Object.values(histogram).reduce((sum, count) => sum + count, 0);
+    assert.strictEqual(total, expectedTotal, `n=${n}: total bounded faces`);
+  }
+});
+
+test('pentagram-in-pentagon: a convex pentagon with all 5 diagonals drawn is 10 triangles plus 1 central pentagon', () => {
+  // docs/test-cases.md section 7's "pentagram-in-pentagon" case. A convex
+  // pentagon has exactly 5 diagonals (its only diagonals ARE the "long"
+  // pentagram chords), so buildConvexPolygonAllDiagonals(5) IS this case --
+  // shared with the section-3 closed-form test above (total 11), but this
+  // test additionally hand-verifies the actual n=5 SHAPE breakdown, not just
+  // the total: computed independently against BOTH a generic-position layout
+  // and the classic exact-regular-pentagon layout (which, unlike even-n
+  // regular polygons, has no concurrent diagonals to begin with), and both
+  // agree on {3: 10, 5: 1} -- 10 triangles (5 star points plus 5 more between
+  // the star points and the pentagon's own sides) surrounding 1 central
+  // pentagon. As the caveat in test-cases.md section 7 stresses: this is the
+  // actual post-split planar graph's face count, not a claim about the
+  // (non-planar-as-drawn) abstract Petersen/pentagram graph.
+  const graph = buildConvexPolygonAllDiagonals(5);
+  const { histogram, cells } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 3: 10, 5: 1 });
+  assert.strictEqual(cells.length, 11);
+});
+
+test('9.1: a sliver triangle (nearly-collinear vertices, tiny nonzero area) is still tallied as one clean triangle', () => {
+  // docs/test-cases.md section 9.1. C sits only 0.5 units off the line
+  // through A-B, which itself is 1000 units long -- an extremely small
+  // interior angle at C, but a genuinely nonzero one. Must not spuriously
+  // split, error, or misclassify the outer face.
+  const graph = new Graph();
+  const A = graph.addVertex(0, 0);
+  const B = graph.addVertex(1000, 0);
+  const C = graph.addVertex(500, 0.5);
+  graph.addEdgeRaw(A.id, B.id);
+  graph.addEdgeRaw(B.id, C.id);
+  graph.addEdgeRaw(C.id, A.id);
+
+  const { histogram, cells } = computeFaces(graph);
+  assert.deepStrictEqual(histogram, { 3: 1 });
+  assert.strictEqual(cells.length, 1);
+});
+
+test('9.6: a wheel of many rim triangles always gives N clean triangles, evenly spaced or tightly clustered', () => {
+  // docs/test-cases.md section 9.6. Directly stresses the rotation system's
+  // angle-sort step at a single high-degree hub vertex (degree N): an
+  // unstable sort near the epsilon boundary could misorder two close angles
+  // and corrupt the face trace on both sides of the misordering. A clean
+  // N-spoke wheel must always give exactly N triangles regardless of how the
+  // rim points are spaced angularly.
+  const buildWheel = (rimAngleDegrees) => {
+    const graph = new Graph();
+    const center = graph.addVertex(0, 0);
+    const rimPoints = rimAngleDegrees
+      .map((deg) => (deg * Math.PI) / 180)
+      .sort((a, b) => a - b)
+      .map((angle) => graph.addVertex(1000 * Math.cos(angle), 1000 * Math.sin(angle)));
+    for (let i = 0; i < rimPoints.length; i++) {
+      graph.addEdgeRaw(center.id, rimPoints[i].id);
+      graph.addEdgeRaw(rimPoints[i].id, rimPoints[(i + 1) % rimPoints.length].id);
+    }
+    return graph;
+  };
+
+  // 24 rim points, evenly spaced 15 degrees apart.
+  const evenlySpacedDegrees = Array.from({ length: 24 }, (_, i) => i * 15);
+  assert.deepStrictEqual(computeFaces(buildWheel(evenlySpacedDegrees)).histogram, { 3: 24 });
+
+  // Harsher variant: same 24 points, but 5 of them crammed into a 2-degree
+  // arc (0, 0.4, 0.8, 1.2, 1.6 degrees apart) while the rest fan out over the
+  // remaining ~358 degrees -- forces the angle-sort to correctly order
+  // several near-identical angles right next to each other.
+  const clusteredDegrees = [
+    40, 40.4, 40.8, 41.2, 41.6, // the tight cluster
+    ...Array.from({ length: 19 }, (_, i) => 60 + i * (300 / 19)), // the rest, spread out
+  ];
+  assert.strictEqual(clusteredDegrees.length, 24);
+  assert.deepStrictEqual(computeFaces(buildWheel(clusteredDegrees)).histogram, { 3: 24 });
 });
 
 test("Euler's formula holds across a variety of graphs", () => {
