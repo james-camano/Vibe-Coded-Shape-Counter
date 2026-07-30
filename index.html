@@ -195,7 +195,7 @@
       </div>
       <div id="info-modal-body">
         <p>
-          Shape Counter is a tool for drawing an undirected planar graph by hand, then counting the
+          Shape Counter is a tool for drawing an plane graph by hand, then counting the
           shapes it forms: its minimal bounded faces ("cells"), and the larger simple polygons those
           cells merge into ("combos"). Both tallies recompute live after every edit.
         </p>
@@ -203,21 +203,20 @@
         <h3>Features</h3>
         <ul>
           <li>
-            <strong>Draw Mode</strong> — pen-tool-style chained drawing. Click to place a vertex,
+            <strong>Draw Mode</strong> — Click to place a vertex,
             then click or drag to keep extending an edge from it. New edges auto-split against any
-            existing edge they cross, so the drawing always stays a strict planar embedding.
+            existing edge they cross.
           </li>
           <li>
-            <strong>Edit Mode</strong> — clicks never create geometry. Drag an existing vertex to
+            <strong>Edit Mode</strong> —  Drag an existing vertex to
             move it (re-threading its edges), or drop it onto another vertex to merge the two.
           </li>
           <li>
-            <strong>Grid</strong> — an optional square or triangular snapping aid, with adjustable
-            line spacing. Purely a drawing aid; it never changes the graph model.
+            <strong>Grid</strong> — An optional square or triangular snapping aid, with adjustable
+            line spacing.
           </li>
           <li>
-            <strong>Tally</strong> — a live Cells/Combos/Total table, plus Undo and Clear for the
-            whole drawing.
+            <strong>Tally</strong> — A live Cells/Combos/Total table.
           </li>
         </ul>
 
