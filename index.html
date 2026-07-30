@@ -13,45 +13,56 @@
         <div id="canvas-holder"></div>
       </div>
       <div id="top-panel">
-        <h1 id="sketch-title">Shape Counter</h1>
+        <h1 id="sketch-title">
+          <span>Shape Counter</span>
+          <button
+            id="info-btn"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="info-modal"
+            aria-label="About this app"
+          >
+            [Info]
+          </button>
+        </h1>
 
-        <div id="menu-panel" class="floating-panel">
-          <div id="menu-header">
-            <h2 id="menu-title" class="panel-title">Menu</h2>
+        <div id="mode-panel" class="floating-panel">
+          <div id="mode-header" class="panel-header">
+            <div class="panel-header-left">
+              <h2 id="mode-title" class="panel-title">Mode</h2>
+              <div class="mode-slider" id="mode-slider">
+                <span class="mode-slider-thumb"></span>
+                <button
+                  type="button"
+                  class="mode-option"
+                  id="mode-option-draw"
+                  data-mode="draw"
+                  aria-pressed="true"
+                >
+                  Draw
+                </button>
+                <button
+                  type="button"
+                  class="mode-option"
+                  id="mode-option-edit"
+                  data-mode="edit"
+                  aria-pressed="false"
+                >
+                  Edit
+                </button>
+              </div>
+            </div>
             <button
-              id="menu-toggle-btn"
+              id="mode-toggle-btn"
+              class="panel-toggle-btn"
               type="button"
               aria-expanded="true"
-              aria-label="Collapse menu"
+              aria-label="Collapse mode panel"
             ></button>
           </div>
 
-          <div id="menu-content">
+          <div id="mode-content" class="panel-content">
             <div class="panel-section">
-              <div class="mode-row">
-                <span class="mode-row-label">Mode <span class="key-hint">M</span></span>
-                <div class="mode-slider" id="mode-slider">
-                  <span class="mode-slider-thumb"></span>
-                  <button
-                    type="button"
-                    class="mode-option"
-                    id="mode-option-draw"
-                    data-mode="draw"
-                    aria-pressed="true"
-                  >
-                    Draw
-                  </button>
-                  <button
-                    type="button"
-                    class="mode-option"
-                    id="mode-option-edit"
-                    data-mode="edit"
-                    aria-pressed="false"
-                  >
-                    Edit
-                  </button>
-                </div>
-              </div>
               <p id="draw-mode-hint" class="status-text">
                 <span class="key-hint">D</span> starts a new point instead of continuing the chain
               </p>
@@ -69,28 +80,93 @@
                 </button>
               </div>
             </div>
+          </div>
+        </div>
 
-            <details class="panel-section">
-              <summary>Grid</summary>
-              <div class="field-group">
-                <label for="grid-select">Type</label>
-                <select id="grid-select" class="control">
-                  <option value="none" selected>None</option>
-                  <option value="square">Square</option>
-                  <option value="isomorphic">Isomorphic</option>
-                </select>
+        <div id="grid-panel" class="floating-panel">
+          <div id="grid-header" class="panel-header">
+            <h2 id="grid-title" class="panel-title">Grid</h2>
+            <button
+              id="grid-toggle-btn"
+              class="panel-toggle-btn"
+              type="button"
+              aria-expanded="true"
+              aria-label="Collapse grid panel"
+            ></button>
+          </div>
+
+          <div id="grid-content" class="panel-content">
+            <div class="field-group">
+              <label id="grid-type-label">Type</label>
+              <div
+                class="grid-type-row"
+                id="grid-type-row"
+                role="group"
+                aria-labelledby="grid-type-label"
+              >
+                <button
+                  type="button"
+                  class="control control-with-hint grid-type-btn"
+                  id="grid-type-none"
+                  data-grid-type="none"
+                  aria-pressed="true"
+                >
+                  <svg class="grid-type-icon" viewBox="0 0 20 20" aria-hidden="true">
+                    <rect x="3" y="3" width="14" height="14" rx="2" />
+                    <line x1="4" y1="16" x2="16" y2="4" />
+                  </svg>
+                  <span>None</span>
+                </button>
+                <button
+                  type="button"
+                  class="control control-with-hint grid-type-btn"
+                  id="grid-type-square"
+                  data-grid-type="square"
+                  aria-pressed="false"
+                >
+                  <svg class="grid-type-icon" viewBox="0 0 20 20" aria-hidden="true">
+                    <rect x="3" y="3" width="14" height="14" rx="1" />
+                    <line x1="3" y1="8.33" x2="17" y2="8.33" />
+                    <line x1="3" y1="12.67" x2="17" y2="12.67" />
+                    <line x1="8.33" y1="3" x2="8.33" y2="17" />
+                    <line x1="12.67" y1="3" x2="12.67" y2="17" />
+                  </svg>
+                  <span>Square</span>
+                </button>
+                <button
+                  type="button"
+                  class="control control-with-hint grid-type-btn"
+                  id="grid-type-isomorphic"
+                  data-grid-type="isomorphic"
+                  aria-pressed="false"
+                >
+                  <svg class="grid-type-icon" viewBox="0 0 20 20" aria-hidden="true">
+                    <line x1="10" y1="3" x2="3" y2="17" />
+                    <line x1="10" y1="3" x2="17" y2="17" />
+                    <line x1="3" y1="17" x2="17" y2="17" />
+                    <line x1="6.5" y1="10" x2="13.5" y2="10" />
+                    <line x1="6.5" y1="10" x2="10" y2="17" />
+                    <line x1="13.5" y1="10" x2="10" y2="17" />
+                  </svg>
+                  <span>Triangular</span>
+                </button>
               </div>
-              <div class="field-group">
-                <label for="grid-spacing-select">Line spacing</label>
-                <select id="grid-spacing-select" class="control">
-                  <option value="20">20 px</option>
-                  <option value="30">30 px</option>
-                  <option value="40" selected>40 px</option>
-                  <option value="60">60 px</option>
-                  <option value="80">80 px</option>
-                </select>
+            </div>
+            <div class="field-group">
+              <div class="field-label-row">
+                <label for="grid-spacing-slider">Line spacing</label>
+                <span class="field-value" id="grid-spacing-value">40 px</span>
               </div>
-            </details>
+              <input
+                type="range"
+                id="grid-spacing-slider"
+                class="control-slider"
+                min="20"
+                max="80"
+                step="5"
+                value="40"
+              />
+            </div>
           </div>
         </div>
 
@@ -111,6 +187,70 @@
         </div>
       </div>
     </div>
+
+    <dialog id="info-modal">
+      <div id="info-modal-header">
+        <h2>Shape Counter</h2>
+        <button id="info-close-btn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="info-modal-body">
+        <p>
+          Shape Counter is a tool for drawing an undirected planar graph by hand, then counting the
+          shapes it forms: its minimal bounded faces ("cells"), and the larger simple polygons those
+          cells merge into ("combos"). Both tallies recompute live after every edit.
+        </p>
+
+        <h3>Features</h3>
+        <ul>
+          <li>
+            <strong>Draw Mode</strong> — pen-tool-style chained drawing. Click to place a vertex,
+            then click or drag to keep extending an edge from it. New edges auto-split against any
+            existing edge they cross, so the drawing always stays a strict planar embedding.
+          </li>
+          <li>
+            <strong>Edit Mode</strong> — clicks never create geometry. Drag an existing vertex to
+            move it (re-threading its edges), or drop it onto another vertex to merge the two.
+          </li>
+          <li>
+            <strong>Grid</strong> — an optional square or triangular snapping aid, with adjustable
+            line spacing. Purely a drawing aid; it never changes the graph model.
+          </li>
+          <li>
+            <strong>Tally</strong> — a live Cells/Combos/Total table, plus Undo and Clear for the
+            whole drawing.
+          </li>
+        </ul>
+
+        <h3>Keyboard shortcuts</h3>
+        <table id="info-keybind-table">
+          <thead>
+            <tr>
+              <th scope="col">Key</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="key-hint">M</span></td>
+              <td>Toggle Draw Mode / Edit Mode</td>
+            </tr>
+            <tr>
+              <td><span class="key-hint">D</span></td>
+              <td>Break the chain (Draw Mode): next click starts a new point</td>
+            </tr>
+            <tr>
+              <td><span class="key-hint" id="info-undo-key-hint">Ctrl+Z</span></td>
+              <td>Undo the last action</td>
+            </tr>
+            <tr>
+              <td><span class="key-hint">⌫</span></td>
+              <td>Clear the whole drawing</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </dialog>
+
     <script type="module" src="js/sketch.js"></script>
   </body>
 </html>

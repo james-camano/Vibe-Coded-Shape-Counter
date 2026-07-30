@@ -7,13 +7,22 @@ click/drag connects from. `null` means the next action just places a lone
 vertex; once a vertex is placed it becomes the anchor.
 
 - **(i) No anchor** ("D mode" — either just cleared by "D" or just returned to
-  by (iii)): the next click/drag either
-  - **snaps onto an existing vertex**: that vertex becomes the anchor
-    directly, with no vertex/edge created yet — the click just selects a
-    starting point, ready for the next click/drag to draw a new edge
-    incident to it; or
-  - **lands on empty space**: places a new lone vertex there — no edge. That
-    vertex becomes the new anchor.
+  by (iii)):
+  - **Pressing directly on an existing vertex anchors it immediately**, on
+    the press itself rather than waiting to see where the release lands —
+    the pen tool picks up its next stroke from there, and the user chooses
+    when and where to release. Releasing on empty space draws an edge from
+    that vertex to the release point and continues the chain from there,
+    same as (ii); releasing on a _different_ existing vertex draws an edge
+    to it and ends the chain, same as (iii); releasing back on that same
+    vertex (no real drag happened) is a no-op click that just leaves it
+    anchored, ready for a separate action to extend from it.
+  - **Pressing on empty space**: the outcome is instead decided by where the
+    _release_ lands. Releasing on an existing vertex selects it as the
+    anchor directly, with no vertex/edge created — the point originally
+    pressed is discarded, and this becomes the starting point for the next
+    click/drag. Releasing on empty space places a new lone vertex there,
+    which becomes the new anchor.
 - **(ii) An anchor exists**: hold-and-drag is the default, like the pen tool
   in InDesign — press anywhere (not necessarily on the anchor) and release
   anywhere; an edge is drawn from the anchor to the release point, snapping

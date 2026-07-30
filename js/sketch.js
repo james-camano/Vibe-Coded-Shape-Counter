@@ -95,11 +95,23 @@ new p5((p) => {
   let gridSpacing = 40;
 
   let tallyBody, comboStatusEl, undoBtn, clearBtn;
-  let gridSelect, gridSpacingSelect;
-  let menuToggleBtn, menuContent;
+  let gridTypeButtons, gridSpacingSlider, gridSpacingValueEl;
+  let modeToggleBtn, modeContent, gridToggleBtn, gridContent;
   let modeSliderEl, modeOptionDraw, modeOptionEdit, drawModeHint, editModeHint, undoKeyHint;
+  let infoBtn, infoModal, infoCloseBtn;
 
   let canvasElt;
+
+  // Set by mousePressed, consumed by the very next mouseReleased: the id of
+  // a vertex this specific press cycle just anchored (see mousePressed's own
+  // comment), or null if this press didn't do that (anchor already existed,
+  // or press landed on empty space). Deliberately NOT part of `state`/
+  // resetInteraction -- it's always freshly overwritten at the start of
+  // every mousePressed and consumed by its matching mouseReleased, so there
+  // is nothing for Undo/Clear to race against the way there is for
+  // isDragging/draggedVertex/chainAnchor (see resetInteraction's own
+  // comment for that race).
+  let pressAnchoredVertexId = null;
 
   p.setup = () => {
     const canvas = p.createCanvas(p.windowWidth, p.windowHeight);
@@ -110,30 +122,48 @@ new p5((p) => {
     comboStatusEl = document.getElementById('combo-status');
     undoBtn = document.getElementById('undo-btn');
     clearBtn = document.getElementById('clear-btn');
-    gridSelect = document.getElementById('grid-select');
-    gridSpacingSelect = document.getElementById('grid-spacing-select');
-    menuToggleBtn = document.getElementById('menu-toggle-btn');
-    menuContent = document.getElementById('menu-content');
+    gridTypeButtons = Array.from(document.querySelectorAll('.grid-type-btn'));
+    gridSpacingSlider = document.getElementById('grid-spacing-slider');
+    gridSpacingValueEl = document.getElementById('grid-spacing-value');
+    modeToggleBtn = document.getElementById('mode-toggle-btn');
+    modeContent = document.getElementById('mode-content');
+    gridToggleBtn = document.getElementById('grid-toggle-btn');
+    gridContent = document.getElementById('grid-content');
     modeSliderEl = document.getElementById('mode-slider');
     modeOptionDraw = document.getElementById('mode-option-draw');
     modeOptionEdit = document.getElementById('mode-option-edit');
     drawModeHint = document.getElementById('draw-mode-hint');
     editModeHint = document.getElementById('edit-mode-hint');
     undoKeyHint = document.getElementById('undo-key-hint');
-    undoKeyHint.textContent = /Mac|iPod|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
+    infoBtn = document.getElementById('info-btn');
+    infoModal = document.getElementById('info-modal');
+    infoCloseBtn = document.getElementById('info-close-btn');
+
+    const undoKeyLabel = /Mac|iPod|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
+    undoKeyHint.textContent = undoKeyLabel;
+    document.getElementById('info-undo-key-hint').textContent = undoKeyLabel;
 
     undoBtn.addEventListener('click', undo);
     clearBtn.addEventListener('click', clearGraph);
-    gridSelect.addEventListener('change', () => {
-      gridType = gridSelect.value;
+    gridTypeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => setGridType(btn.dataset.gridType));
     });
-    gridSpacingSelect.addEventListener('change', () => {
-      gridSpacing = Number(gridSpacingSelect.value);
+    setGridType(gridType);
+    gridSpacingSlider.addEventListener('input', () => {
+      gridSpacing = Number(gridSpacingSlider.value);
+      gridSpacingValueEl.textContent = `${gridSpacing} px`;
     });
-    menuToggleBtn.addEventListener('click', toggleMenu);
+    setupPanelToggle(modeToggleBtn, modeContent, 'mode panel');
+    setupPanelToggle(gridToggleBtn, gridContent, 'grid panel');
     modeOptionDraw.addEventListener('click', () => setDrawMode(true));
     modeOptionEdit.addEventListener('click', () => setDrawMode(false));
     setDrawMode(state.drawMode);
+
+    infoBtn.addEventListener('click', () => infoModal.showModal());
+    infoCloseBtn.addEventListener('click', () => infoModal.close());
+    infoModal.addEventListener('click', (event) => {
+      if (event.target === infoModal) infoModal.close(); // click landed on the backdrop
+    });
 
     recomputeAll();
   };
@@ -156,6 +186,10 @@ new p5((p) => {
   };
 
   p.keyPressed = (event) => {
+    // Don't hijack shortcuts while the info modal is open (e.g. "d"/"m" typed
+    // while reading it shouldn't silently change canvas state underneath).
+    if (infoModal.open) return;
+
     // Don't hijack shortcuts while a form control in the menu has focus (e.g.
     // a <select> where "d" is a normal type-to-select keystroke).
     const active = document.activeElement;
@@ -195,6 +229,23 @@ new p5((p) => {
 
     if (state.drawMode) {
       state.isDragging = true;
+      pressAnchoredVertexId = null;
+
+      // ui.md (i), first sub-case: pressing directly on an existing vertex
+      // picks it up as the anchor right away, rather than waiting to see
+      // where the release lands -- otherwise dragging away from it before
+      // releasing would fall through to "release on empty space" (the
+      // second sub-case) and silently place an isolated vertex at the
+      // release point instead, discarding the vertex just pressed on. The
+      // user still chooses when/where to release; mouseReleased below is
+      // still what actually draws the connecting edge.
+      if (!state.chainAnchor) {
+        const pressedVertex = graph.findVertexNear(p.mouseX, p.mouseY, SNAP_RADIUS);
+        if (pressedVertex) {
+          state.chainAnchor = pressedVertex;
+          pressAnchoredVertexId = pressedVertex.id;
+        }
+      }
       return;
     }
 
@@ -219,6 +270,22 @@ new p5((p) => {
     if (event.target !== canvasElt) return; // released over the menu: abandon
 
     const releasePoint = snapPoint(p.mouseX, p.mouseY);
+
+    // If this press just anchored an existing vertex (see mousePressed)
+    // and the release resolves back onto that SAME vertex, this was a
+    // plain click to select a starting point -- leave it anchored as-is
+    // rather than running it through decideDrawModeTransition below, which
+    // (now that an anchor exists) would read a same-vertex release as
+    // ui.md (iii) and immediately clear the anchor right back off again.
+    if (
+      pressAnchoredVertexId !== null &&
+      releasePoint.onVertex &&
+      releasePoint.vertexId === pressAnchoredVertexId
+    ) {
+      pressAnchoredVertexId = null;
+      return;
+    }
+    pressAnchoredVertexId = null;
 
     // ui.md states (i)/(ii)/(iii): which operation applies depends only on
     // whether an anchor currently exists and whether the release landed on
@@ -301,6 +368,16 @@ new p5((p) => {
     return vertex;
   }
 
+  // Mirrors setDrawMode's single-source-of-truth pattern for the grid-type
+  // buttons: each button's own pressed state is derived from `gridType`
+  // rather than toggled independently, so exactly one is ever shown active.
+  function setGridType(value) {
+    gridType = value;
+    for (const btn of gridTypeButtons) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.gridType === value));
+    }
+  }
+
   function setDrawMode(value) {
     state.drawMode = value;
     modeSliderEl.classList.toggle('mode-slider--edit', !value);
@@ -323,11 +400,16 @@ new p5((p) => {
     recomputeAll();
   }
 
-  function toggleMenu() {
-    const willExpand = menuContent.hidden;
-    menuContent.hidden = !willExpand;
-    menuToggleBtn.setAttribute('aria-expanded', String(willExpand));
-    menuToggleBtn.setAttribute('aria-label', willExpand ? 'Collapse menu' : 'Expand menu');
+  // Shared collapse/expand wiring for every top-level floating panel that
+  // has one (Mode, Grid, ...) -- each panel just supplies its own toggle
+  // button/content pair and a label for the aria-label text.
+  function setupPanelToggle(toggleBtn, content, label) {
+    toggleBtn.addEventListener('click', () => {
+      const willExpand = content.hidden;
+      content.hidden = !willExpand;
+      toggleBtn.setAttribute('aria-expanded', String(willExpand));
+      toggleBtn.setAttribute('aria-label', willExpand ? `Collapse ${label}` : `Expand ${label}`);
+    });
   }
 
   function clearGraph() {
