@@ -382,11 +382,26 @@ new p5((p) => {
       p.line(a.x, a.y, b.x, b.y);
     }
 
+    // While dragging, if the live drag position has snapped onto another
+    // vertex, that vertex is the merge target -- both it and the dragged
+    // vertex are filled green below, not just the dragged one. They render
+    // at the exact same point (the drag has snapped onto the target), so
+    // whichever of the two happens to iterate later in graph.vertices and
+    // gets drawn "on top" would otherwise silently hide the other one's
+    // fill; making both green means the merge indication is correct
+    // regardless of that draw-order accident. The moment the drag moves back
+    // out of snap range, mergeTargetId goes back to null on the very next
+    // frame and the (former) target reverts to its normal fill automatically
+    // -- there's no separate "revert" step to get right.
+    const dragPos = state.draggedVertex ? vertexRenderPos(state.draggedVertex.id) : null;
+    const mergeTargetId = dragPos && dragPos.onVertex ? dragPos.vertexId : null;
+
     p.noStroke();
     for (const vertex of graph.vertices.values()) {
-      const pos = vertexRenderPos(vertex.id);
       const isBeingDragged = state.draggedVertex && vertex.id === state.draggedVertex.id;
-      p.fill(...(isBeingDragged ? DRAGGED_VERTEX_COLOR : [30]));
+      const pos = isBeingDragged ? dragPos : vertexRenderPos(vertex.id);
+      const isMergeTarget = vertex.id === mergeTargetId;
+      p.fill(...(isBeingDragged || isMergeTarget ? DRAGGED_VERTEX_COLOR : [30]));
       p.circle(pos.x, pos.y, VERTEX_DIAMETER);
     }
   }
@@ -443,6 +458,10 @@ new p5((p) => {
   // is about to happen." `vertexRenderPos` already resolves the drag's live
   // snapped position via `snapPoint`, so when `onVertex` is true, `pos.x/y`
   // already sit exactly on the target vertex -- no separate lookup needed.
+  // The ring itself is drawn at a larger diameter than either vertex's fill
+  // circle, so -- unlike the fill colors, which `drawGraph` separately makes
+  // green on BOTH vertices -- it's already immune to whichever of the two
+  // overlapping vertices happens to draw on top.
   function drawMergeTargetHalo() {
     if (!state.draggedVertex) return;
 
@@ -487,7 +506,8 @@ new p5((p) => {
   // starts something new."
   function snapPoint(x, y, excludeVertexId = null) {
     const vertexSnap = graph.findVertexNear(x, y, SNAP_RADIUS, excludeVertexId);
-    if (vertexSnap) return { x: vertexSnap.x, y: vertexSnap.y, onVertex: true };
+    if (vertexSnap)
+      return { x: vertexSnap.x, y: vertexSnap.y, onVertex: true, vertexId: vertexSnap.id };
     if (gridType === 'square')
       return { ...nearestSquareGridPoint(x, y, gridSpacing), onVertex: false };
     if (gridType === 'isomorphic')
