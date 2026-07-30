@@ -26,6 +26,7 @@ const GHOST_COLOR = [30, 120]; // translucent version of the real-vertex fill (3
 const GHOST_SNAP_COLOR = [34, 170, 94, 200]; // green: this click will land on an existing vertex
 const ANCHOR_HALO_COLOR = [34, 170, 94]; // same green as GHOST_SNAP_COLOR: this vertex is "live"
 const ANCHOR_HALO_DIAMETER = VERTEX_DIAMETER + 8;
+const DRAGGED_VERTEX_COLOR = [34, 170, 94]; // same green family: this vertex is being dragged
 
 new p5((p) => {
   let graph = new Graph();
@@ -149,6 +150,8 @@ new p5((p) => {
       drawAnchorHalo();
       drawGhostVertex();
       drawRubberBand();
+    } else {
+      drawMergeTargetHalo();
     }
   };
 
@@ -382,9 +385,8 @@ new p5((p) => {
     p.noStroke();
     for (const vertex of graph.vertices.values()) {
       const pos = vertexRenderPos(vertex.id);
-      const isDraggedOntoAnother =
-        state.draggedVertex && vertex.id === state.draggedVertex.id && pos.onVertex;
-      p.fill(...(isDraggedOntoAnother ? GHOST_SNAP_COLOR : [30]));
+      const isBeingDragged = state.draggedVertex && vertex.id === state.draggedVertex.id;
+      p.fill(...(isBeingDragged ? DRAGGED_VERTEX_COLOR : [30]));
       p.circle(pos.x, pos.y, VERTEX_DIAMETER);
     }
   }
@@ -431,6 +433,27 @@ new p5((p) => {
     p.stroke(...ANCHOR_HALO_COLOR);
     p.strokeWeight(2);
     p.circle(state.chainAnchor.x, state.chainAnchor.y, ANCHOR_HALO_DIAMETER);
+    p.pop();
+  }
+
+  // Edit Mode's counterpart to the anchor halo above: while a vertex is
+  // being dragged, if its live position has snapped onto another existing
+  // vertex (a merge is imminent on release, not just a move), ring that
+  // OTHER vertex in the same green used everywhere else in this UI for "this
+  // is about to happen." `vertexRenderPos` already resolves the drag's live
+  // snapped position via `snapPoint`, so when `onVertex` is true, `pos.x/y`
+  // already sit exactly on the target vertex -- no separate lookup needed.
+  function drawMergeTargetHalo() {
+    if (!state.draggedVertex) return;
+
+    const pos = vertexRenderPos(state.draggedVertex.id);
+    if (!pos.onVertex) return;
+
+    p.push();
+    p.noFill();
+    p.stroke(...ANCHOR_HALO_COLOR);
+    p.strokeWeight(2);
+    p.circle(pos.x, pos.y, ANCHOR_HALO_DIAMETER);
     p.pop();
   }
 

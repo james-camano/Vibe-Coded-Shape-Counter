@@ -52,7 +52,9 @@ position):
   preview — the vertex (and, since edges are just lines between vertex
   positions, every edge touching it) visually follows the cursor, snapped
   the same way a normal drag snaps (existing vertex first, then the grid, if
-  one is active). The underlying graph is untouched until release.
+  one is active). The underlying graph is untouched until release. The
+  vertex is filled green for the duration of the drag, reverting to its
+  normal fill the moment it's released.
 - **Releasing on empty space** commits the vertex to that position. Every
   edge that was incident to it is re-threaded through the same
   crossing/T-junction splitting `graph.js` already uses for normal drawing,
@@ -63,7 +65,11 @@ position):
   instead — except an edge that would become a **self-loop** (dragged onto
   one of its own neighbors) or a **duplicate** (the target is already
   connected to that neighbor) is dropped rather than recreated, per "delete
-  any edge that becomes coincident with another."
+  any edge that becomes coincident with another." Whenever the drag's live
+  position has snapped onto that other vertex, it's ringed with the same
+  green halo Draw Mode uses for its chain anchor, so it's clear a release
+  would merge rather than just move — the halo disappears the moment the
+  drag moves back off it.
 - **Releasing off-canvas** (e.g. over the menu) abandons the drag: the
   vertex snaps back to wherever it actually was, no graph change.
 - The tally table only updates once, on release/commit — not live during the
