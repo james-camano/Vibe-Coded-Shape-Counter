@@ -538,3 +538,58 @@ test('moving a high-degree (4-way) vertex re-threads every incident edge with no
   assert.strictEqual(graph.vertices.get(center.id).x, 12);
   assert.strictEqual(graph.vertices.get(center.id).y, 8);
 });
+
+test('BUG FIX regression: undoing a move where two re-threaded spokes cross the SAME pre-existing edge does not crash, and restores the original graph', () => {
+  // A square (TL-TR-BR-BL) plus both diagonals: the diagonals cross at their
+  // own midpoint, creating a degree-4 crossing vertex -- K4 drawn as a
+  // square-with-diagonals. Dragging that center vertex straight up, past the
+  // TL-TR edge, re-threads its 4 spokes one neighbor at a time (moveVertex's
+  // own loop). The TL and TR spokes land directly (no crossing). The BL and
+  // BR spokes both have to cross the TL-TR edge to reach their targets --
+  // the FIRST of those two splits TL-TR into two pieces, and the SECOND
+  // spoke's own crossing lands on one of those brand-new pieces, splitting
+  // an edge that was itself created moments earlier in this SAME move. That
+  // transient edge used to leak into `removedEdges` (see js/graph.js's
+  // cancelTransientEdges), and undoAction would crash trying to restore it
+  // after its endpoint (a newVertex from the first split) was already
+  // deleted.
+  const graph = new Graph();
+  const TL = graph.addVertex(0, 0);
+  const TR = graph.addVertex(10, 0);
+  const BR = graph.addVertex(10, 10);
+  const BL = graph.addVertex(0, 10);
+  graph.addEdgeRaw(TL.id, TR.id);
+  graph.addEdgeRaw(TR.id, BR.id);
+  graph.addEdgeRaw(BR.id, BL.id);
+  graph.addEdgeRaw(BL.id, TL.id);
+  graph.addEdgeWithSplitting(TL.x, TL.y, BR.x, BR.y, 0.5);
+  graph.addEdgeWithSplitting(TR.x, TR.y, BL.x, BL.y, 0.5);
+
+  const center = graph.findVertexNear(5, 5, 0.5);
+  assert.ok(center, 'sanity check: the diagonals crossed and created a center vertex');
+
+  const verticesBefore = new Set(graph.vertices.keys());
+  const edgesBefore = edgeSignatures(graph);
+
+  const action = graph.moveVertex(center.id, 5, -20, 0.5);
+  assert.strictEqual(
+    action.newVertices.length,
+    2,
+    'both BL and BR spokes crossed TL-TR, at two distinct points'
+  );
+
+  assert.doesNotThrow(() => undoAction(graph, action), 'undo must not crash');
+
+  assert.deepStrictEqual(
+    new Set(graph.vertices.keys()),
+    verticesBefore,
+    'vertex set restored exactly, both crossing vertices gone'
+  );
+  assert.deepStrictEqual(
+    edgeSignatures(graph),
+    edgesBefore,
+    'TL-TR restored as ONE edge, not left split, and every spoke reattached to the center'
+  );
+  assert.strictEqual(graph.vertices.get(center.id).x, 5, "center's position reverted");
+  assert.strictEqual(graph.vertices.get(center.id).y, 5);
+});

@@ -211,8 +211,7 @@ export class Graph {
 
       return {
         newVertices,
-        newEdges,
-        removedEdges,
+        ...cancelTransientEdges(newEdges, removedEdges),
         movedVertices,
         removedVertices,
         survivor: mergeTarget,
@@ -245,8 +244,7 @@ export class Graph {
 
     return {
       newVertices,
-      newEdges,
-      removedEdges,
+      ...cancelTransientEdges(newEdges, removedEdges),
       movedVertices,
       removedVertices,
       survivor: vertex,
@@ -466,6 +464,31 @@ export function distance(p, q) {
 
 function edgeTouchesVertex(edge, vertexId) {
   return edge.a === vertexId || edge.b === vertexId;
+}
+
+// moveVertex re-threads each surviving neighbor through its own
+// addEdgeWithSplitting call, one neighbor at a time, against whatever the
+// graph looks like so far in that SAME move -- so a later neighbor's edge
+// can legitimately cross an edge an EARLIER neighbor's own split just
+// created a moment ago (e.g. two re-threaded spokes both crossing the same
+// pre-existing edge at different points). When that happens, the earlier
+// edge shows up in this action's own `newEdges` (from the first call) AND
+// its own `removedEdges` (torn down again by the second call's split) --
+// an edge that never existed before the move and doesn't exist after it
+// either, purely an intermediate rung on the way there. Left in
+// `removedEdges`, undoAction would try to restore it after already
+// deleting its endpoint (a newVertex from that same first split), crashing
+// addEdgeRaw on a vertex with no adjacency entry. Since edge ids are never
+// reused, any id present in both lists can only refer to that same
+// transient edge, so cancelling matching ids out of BOTH lists is always
+// correct, however many generations of splitting chain together.
+function cancelTransientEdges(newEdges, removedEdges) {
+  const removedIds = new Set(removedEdges.map((edge) => edge.id));
+  const newIds = new Set(newEdges.map((edge) => edge.id));
+  return {
+    newEdges: newEdges.filter((edge) => !removedIds.has(edge.id)),
+    removedEdges: removedEdges.filter((edge) => !newIds.has(edge.id)),
+  };
 }
 
 // Intersection of segments p1-p2 and p3-p4, parameterized as
