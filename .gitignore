@@ -1,2 +1,3 @@
 .*
+!.nojekyll
 node_modules
