@@ -1,4 +1,4 @@
-# Vibe-Coded Shape Counter (Version 2.0)
+# Vibe-Coded Shape Counter (Version 3.0)
 
 [![Tests](https://github.com/camanoja/Vibe-Coded-Shape-Counter/actions/workflows/test.yml/badge.svg)](https://github.com/camanoja/Vibe-Coded-Shape-Counter/actions/workflows/test.yml)
 
@@ -12,11 +12,9 @@ vertices without ever creating new geometry. Two tallies update after every
 edit: **cells** (the graph's minimal bounded faces) and **combos** (the ways
 adjacent cells merge into larger simple polygons).
 
+**[Live demo](https://camanoja.github.io/Vibe-Coded-Shape-Counter/)** ·
 **[Run it locally](#running-it-locally)** · **[Architecture](#architecture)**
 · **[How this was built](#how-this-was-built)** · **[Testing](#testing--tooling)**
-
-<!-- A screenshot belongs here: a small drawn shape with the Cells/Combos/Total
-     table populated. See docs/ui.md for what the live UI looks like. -->
 
 ## What it does
 
@@ -34,6 +32,8 @@ adjacent cells merge into larger simple polygons).
   indicator rather than freezing the UI or silently under-reporting.
 - **Snapping aids** — optional square or triangular grids, undo/redo-style
   history, and full keyboard shortcuts.
+
+<img src="./images/info-modal.png" alt="The in-app Info modal, listing features and keyboard shortcuts." style="max-width: 40%; height:auto">
 
 ## Architecture
 
@@ -125,5 +125,6 @@ No build step: plain ES modules in the browser, p5.js loaded from a CDN
 - [`docs/refactoring.md`](docs/refactoring.md) — the refactor's findings, goals, and team charter
 
 ## Known Bugs
+
 - Vertex Click + Highlighting needs to be fixed in edit mode.
 - Duplicate vertices can sometimes be found.

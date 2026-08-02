@@ -6,8 +6,8 @@ Drawing is a small state machine over a **chain anchor** — the vertex the next
 click/drag connects from. `null` means the next action just places a lone
 vertex; once a vertex is placed it becomes the anchor.
 
-- **(i) No anchor** ("D mode" — either just cleared by "D" or just returned to
-  by (iii)):
+- **(i) No anchor** ("Esc mode" — either just cleared by "Esc" or just
+  returned to by (iii)):
   - **Pressing directly on an existing vertex anchors it immediately**, on
     the press itself rather than waiting to see where the release lands —
     the pen tool picks up its next stroke from there, and the user chooses
@@ -36,7 +36,7 @@ vertex; once a vertex is placed it becomes the anchor.
   already exists, it's a no-op (graph.js's own dedup) but the anchor still
   clears exactly the same way, so a coincident edge/vertex attempt always
   just falls back to (i) rather than silently doing nothing mid-chain.
-- **Pressing "D"** clears the anchor at any time, returning to (i) for the
+- **Pressing "Esc"** clears the anchor at any time, returning to (i) for the
   next action (e.g. to start an unconnected new vertex without lifting a
   finger off the chain you were just drawing).
 - **Snap radius**: ~5px around a vertex, used for both ends of a drag.

@@ -95,7 +95,7 @@ new p5((p) => {
   let gridSpacing = 40;
 
   let tallyBody, comboStatusEl, undoBtn, clearBtn;
-  let gridTypeButtons, gridSpacingSlider, gridSpacingValueEl;
+  let gridTypeButtons, gridSpacingSlider, gridSpacingValueEl, gridSpacingGroup;
   let modeToggleBtn, modeContent, gridToggleBtn, gridContent;
   let modeSliderEl, modeOptionDraw, modeOptionEdit, drawModeHint, editModeHint, undoKeyHint;
   let infoBtn, infoModal, infoCloseBtn;
@@ -125,6 +125,7 @@ new p5((p) => {
     gridTypeButtons = Array.from(document.querySelectorAll('.grid-type-btn'));
     gridSpacingSlider = document.getElementById('grid-spacing-slider');
     gridSpacingValueEl = document.getElementById('grid-spacing-value');
+    gridSpacingGroup = document.getElementById('grid-spacing-group');
     modeToggleBtn = document.getElementById('mode-toggle-btn');
     modeContent = document.getElementById('mode-content');
     gridToggleBtn = document.getElementById('grid-toggle-btn');
@@ -186,12 +187,13 @@ new p5((p) => {
   };
 
   p.keyPressed = (event) => {
-    // Don't hijack shortcuts while the info modal is open (e.g. "d"/"m" typed
-    // while reading it shouldn't silently change canvas state underneath).
+    // Don't hijack shortcuts while the info modal is open (e.g. "Escape"/"m"
+    // typed while reading it shouldn't silently change canvas state
+    // underneath).
     if (infoModal.open) return;
 
     // Don't hijack shortcuts while a form control in the menu has focus (e.g.
-    // a <select> where "d" is a normal type-to-select keystroke).
+    // a <select> where a stray keystroke is a normal type-to-select action).
     const active = document.activeElement;
     if (active && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName)) return;
 
@@ -202,7 +204,7 @@ new p5((p) => {
       return;
     }
 
-    if (key === 'd') {
+    if (key === 'escape') {
       state.chainAnchor = null; // ui.md (ii): break the chain, next action places a lone vertex
       return;
     }
@@ -376,6 +378,9 @@ new p5((p) => {
     for (const btn of gridTypeButtons) {
       btn.setAttribute('aria-pressed', String(btn.dataset.gridType === value));
     }
+    // Line spacing has no visual effect with no grid drawn, so hide it
+    // rather than leave a control that silently does nothing.
+    gridSpacingGroup.hidden = value === 'none';
   }
 
   function setDrawMode(value) {

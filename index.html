@@ -64,7 +64,7 @@
           <div id="mode-content" class="panel-content">
             <div class="panel-section">
               <p id="draw-mode-hint" class="status-text">
-                <span class="key-hint">D</span> starts a new point instead of continuing the chain
+                <span class="key-hint">Esc</span> starts a new point instead of continuing the chain
               </p>
               <p id="edit-mode-hint" class="status-text" hidden>
                 Edit Mode: drag a vertex to move it; drop it on another vertex to merge them
@@ -113,7 +113,6 @@
                 >
                   <svg class="grid-type-icon" viewBox="0 0 20 20" aria-hidden="true">
                     <rect x="3" y="3" width="14" height="14" rx="2" />
-                    <line x1="4" y1="16" x2="16" y2="4" />
                   </svg>
                   <span>None</span>
                 </button>
@@ -152,7 +151,7 @@
                 </button>
               </div>
             </div>
-            <div class="field-group">
+            <div class="field-group" id="grid-spacing-group">
               <div class="field-label-row">
                 <label for="grid-spacing-slider">Line spacing</label>
                 <span class="field-value" id="grid-spacing-value">40 px</span>
@@ -195,29 +194,26 @@
       </div>
       <div id="info-modal-body">
         <p>
-          Shape Counter is a tool for drawing an plane graph by hand, then counting the
-          shapes it forms: its minimal bounded faces ("cells"), and the larger simple polygons those
-          cells merge into ("combos"). Both tallies recompute live after every edit.
+          Shape Counter is a tool for drawing an plane graph by hand, then counting the shapes it
+          forms: its minimal bounded faces ("cells"), and the larger simple polygons those cells
+          merge into ("combos"). Both tallies recompute live after every edit.
         </p>
 
         <h3>Features</h3>
         <ul>
           <li>
-            <strong>Draw Mode</strong> — Click to place a vertex,
-            then click or drag to keep extending an edge from it. New edges auto-split against any
-            existing edge they cross.
+            <strong>Draw Mode</strong> — Click to place a vertex, then click or drag to keep
+            extending an edge from it. New edges auto-split against any existing edge they cross.
           </li>
           <li>
-            <strong>Edit Mode</strong> —  Drag an existing vertex to
-            move it (re-threading its edges), or drop it onto another vertex to merge the two.
+            <strong>Edit Mode</strong> — Drag an existing vertex to move it (re-threading its
+            edges), or drop it onto another vertex to merge the two.
           </li>
           <li>
             <strong>Grid</strong> — An optional square or triangular snapping aid, with adjustable
             line spacing.
           </li>
-          <li>
-            <strong>Tally</strong> — A live Cells/Combos/Total table.
-          </li>
+          <li><strong>Tally</strong> — A live Cells/Combos/Total table.</li>
         </ul>
 
         <h3>Keyboard shortcuts</h3>
@@ -234,7 +230,7 @@
               <td>Toggle Draw Mode / Edit Mode</td>
             </tr>
             <tr>
-              <td><span class="key-hint">D</span></td>
+              <td><span class="key-hint">Esc</span></td>
               <td>Break the chain (Draw Mode): next click starts a new point</td>
             </tr>
             <tr>
@@ -247,6 +243,16 @@
             </tr>
           </tbody>
         </table>
+      </div>
+      <div id="info-modal-footer">
+        <span>Version 3.0</span>
+        <span
+          >Made by
+          <a href="https://github.com/camanoja" target="_blank" rel="noopener noreferrer"
+            >James Camano</a
+          >
+          and Claude</span
+        >
       </div>
     </dialog>
 
