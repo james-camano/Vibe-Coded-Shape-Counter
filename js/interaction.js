@@ -2,8 +2,7 @@
 //
 // The one piece of sketch.js's Draw Mode interaction logic that's cleanly
 // separable from p5/DOM/graph side effects. See docs/ui.md's "Drawing
-// model" section for the full state machine (states i/ii/iii) this
-// implements.
+// model" section for the full state machine (states i/ii) this implements.
 //
 // Everything else in mouseReleased's branching stays in sketch.js on
 // purpose: the actual next steps (calling graph.addEdgeWithSplitting,
@@ -11,43 +10,38 @@
 // with real ids that the next chain anchor depends on, so there's no
 // meaningful pure stand-in for "what the next anchor's value is" -- that
 // IS the graph call, not a decision that precedes it. What IS separable,
-// and genuinely pure, is WHICH of the four outcomes applies and whether the
-// anchor should end up explicitly cleared (chain ends) versus re-pointed at
-// whatever vertex ends up at the release point (chain continues) -- both
-// determined purely by two booleans, with no graph access needed.
+// and genuinely pure, is WHICH of the three outcomes applies -- determined
+// purely by two booleans, with no graph access needed.
 //
-// Note this is four outcomes, not three: ui.md names states (i)/(ii)/(iii),
-// but (i) itself (no anchor) splits into two distinct sub-cases depending
-// on whether the release lands on an existing vertex or empty space. Test
-// coverage below is against all four (hasAnchor x onVertex) combinations
-// explicitly, not just one test per named ui.md state.
+// Note this is three outcomes, not two: ui.md names states (i)/(ii), but
+// (i) itself (no anchor) splits into two distinct sub-cases depending on
+// whether the release lands on an existing vertex or empty space. Test
+// coverage below is against all three (hasAnchor x onVertex) combinations
+// that matter, not just one test per named ui.md state.
 
 // Decides which Draw Mode operation `mouseReleased` should perform, given:
 //   hasAnchor      -- whether a chain anchor currently exists (state (ii)
 //                      if true, (i) if false)
 //   releaseOnVertex -- whether the release point landed on an existing
 //                      vertex (already resolved via snapPoint before this
-//                      is called)
+//                      is called). Irrelevant once hasAnchor is true: the
+//                      chain connects to wherever the release landed either
+//                      way and keeps going regardless -- landing on
+//                      existing geometry no longer ends it, only Esc does
+//                      (see keyPressed's Escape handler in sketch.js).
 //
-// Returns `{ op, clearAnchor }`:
-//   op: 'connect'            -- (ii)/(iii): draw an edge from the anchor to
-//                                the release point.
-//       'selectAnchor'       -- (i), release on an existing vertex: select
-//                                it as the anchor, no vertex/edge created.
-//       'placeIsolatedVertex' -- (i), release on empty space: place a new
-//                                lone vertex, which becomes the anchor.
-//   clearAnchor: true only for 'connect' when the release also landed on an
-//     existing vertex (ui.md (iii): connecting into other geometry ends the
-//     chain). In every other case the caller re-derives the next anchor
-//     itself (there's nothing to compute here -- see the module comment).
+// Returns one of:
+//   'connect'             -- (ii): draw an edge from the anchor to the
+//                             release point. The caller re-derives the next
+//                             anchor from the release point itself; the
+//                             chain never auto-clears here.
+//   'selectAnchor'        -- (i), release on an existing vertex: select it
+//                             as the anchor, no vertex/edge created.
+//   'placeIsolatedVertex' -- (i), release on empty space: place a new lone
+//                             vertex, which becomes the anchor.
 export function decideDrawModeTransition(hasAnchor, releaseOnVertex) {
-  if (hasAnchor) {
-    return { op: 'connect', clearAnchor: releaseOnVertex };
-  }
-  if (releaseOnVertex) {
-    return { op: 'selectAnchor', clearAnchor: false };
-  }
-  return { op: 'placeIsolatedVertex', clearAnchor: false };
+  if (hasAnchor) return 'connect';
+  return releaseOnVertex ? 'selectAnchor' : 'placeIsolatedVertex';
 }
 
 // Resets sketch.js's interaction state object back to its neutral values,

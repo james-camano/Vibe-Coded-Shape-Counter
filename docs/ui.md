@@ -4,18 +4,19 @@
 
 Drawing is a small state machine over a **chain anchor** — the vertex the next
 click/drag connects from. `null` means the next action just places a lone
-vertex; once a vertex is placed it becomes the anchor.
+vertex; once a vertex is placed it becomes the anchor, and it stays the
+anchor — through as many connects as the user wants, including landing on
+existing vertices — until "Esc" explicitly clears it.
 
-- **(i) No anchor** ("Esc mode" — either just cleared by "Esc" or just
-  returned to by (iii)):
+- **(i) No anchor** ("Esc mode" — either just cleared by "Esc" or the very
+  start of a drawing):
   - **Pressing directly on an existing vertex anchors it immediately**, on
     the press itself rather than waiting to see where the release lands —
     the pen tool picks up its next stroke from there, and the user chooses
-    when and where to release. Releasing on empty space draws an edge from
-    that vertex to the release point and continues the chain from there,
-    same as (ii); releasing on a _different_ existing vertex draws an edge
-    to it and ends the chain, same as (iii); releasing back on that same
-    vertex (no real drag happened) is a no-op click that just leaves it
+    when and where to release. Releasing anywhere (empty space or another
+    existing vertex) draws an edge from that vertex to the release point and
+    continues the chain from there, same as (ii); releasing back on that
+    same vertex (no real drag happened) is a no-op click that just leaves it
     anchored, ready for a separate action to extend from it.
   - **Pressing on empty space**: the outcome is instead decided by where the
     _release_ lands. Releasing on an existing vertex selects it as the
@@ -28,17 +29,18 @@ vertex; once a vertex is placed it becomes the anchor.
   anywhere; an edge is drawn from the anchor to the release point, snapping
   to an existing vertex within the snap radius, or to the grid if one is
   active, or else creating a new vertex there. The release point becomes the
-  new anchor, so drawing continues as a connected chain without needing to
-  start each drag precisely on the previous point.
-- **(iii) Landing on an existing vertex** while in (ii) connects to it and
-  then clears the anchor, returning to (i) — connecting into other geometry
-  is a natural place to end a chain. If that edge would duplicate one that
-  already exists, it's a no-op (graph.js's own dedup) but the anchor still
-  clears exactly the same way, so a coincident edge/vertex attempt always
-  just falls back to (i) rather than silently doing nothing mid-chain.
+  new anchor regardless of whether it was empty space or an existing
+  vertex — connecting into other geometry does **not** end the chain, the
+  same as connecting to a fresh point. If that edge would duplicate one that
+  already exists, it's a no-op (graph.js's own dedup), but the anchor still
+  moves to the release point exactly the same way, so a coincident
+  edge/vertex attempt never gets stuck. The chain keeps going, however many
+  connects the user makes, until they explicitly end it.
 - **Pressing "Esc"** clears the anchor at any time, returning to (i) for the
   next action (e.g. to start an unconnected new vertex without lifting a
-  finger off the chain you were just drawing).
+  finger off the chain you were just drawing). This is the **only** way a
+  chain ends — nothing about where you click or what you connect to ends it
+  on its own.
 - **Snap radius**: ~5px around a vertex, used for both ends of a drag.
 - Undo and Clear both reset the anchor to `null`, since either can remove the
   vertex the anchor was pointing at.
@@ -47,7 +49,8 @@ vertex; once a vertex is placed it becomes the anchor.
   anchor to wherever the next click/drag would land — both shown just from
   hovering, not only once a drag is already in progress. No halo and no
   rubber band means (i): the next click places an isolated point. Halo plus
-  rubber band means (ii)/(iii): the next click/drag draws an edge.
+  rubber band means (ii): the next click/drag draws an edge and the chain
+  continues from there.
 
 ## Edit Mode: dragging existing vertices
 

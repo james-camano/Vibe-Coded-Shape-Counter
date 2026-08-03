@@ -66,10 +66,11 @@ new p5((p) => {
 
     // The vertex the next click/drag connects FROM (pen-tool-style
     // chaining). Null means the next action just places a lone vertex, per
-    // ui.md's drawing-model states (i)/(ii)/(iii): null -> "place a vertex"
-    // (i); once that vertex is placed it becomes the anchor, entering
-    // "hold-and-drag connects from here" (ii); pressing M or landing on an
-    // existing vertex clears the anchor, returning to (i).
+    // ui.md's drawing-model states (i)/(ii): null -> "place a vertex" (i);
+    // once that vertex is placed it becomes the anchor, entering
+    // "hold-and-drag connects from here" (ii), and the chain keeps
+    // extending from wherever each release lands -- including landing on
+    // existing geometry -- until Esc explicitly clears it back to (i).
     chainAnchor: null,
 
     // True between a qualifying mousePressed and its mouseReleased, purely
@@ -101,17 +102,6 @@ new p5((p) => {
   let infoBtn, infoModal, infoCloseBtn;
 
   let canvasElt;
-
-  // Set by mousePressed, consumed by the very next mouseReleased: the id of
-  // a vertex this specific press cycle just anchored (see mousePressed's own
-  // comment), or null if this press didn't do that (anchor already existed,
-  // or press landed on empty space). Deliberately NOT part of `state`/
-  // resetInteraction -- it's always freshly overwritten at the start of
-  // every mousePressed and consumed by its matching mouseReleased, so there
-  // is nothing for Undo/Clear to race against the way there is for
-  // isDragging/draggedVertex/chainAnchor (see resetInteraction's own
-  // comment for that race).
-  let pressAnchoredVertexId = null;
 
   p.setup = () => {
     const canvas = p.createCanvas(p.windowWidth, p.windowHeight);
@@ -231,7 +221,6 @@ new p5((p) => {
 
     if (state.drawMode) {
       state.isDragging = true;
-      pressAnchoredVertexId = null;
 
       // ui.md (i), first sub-case: pressing directly on an existing vertex
       // picks it up as the anchor right away, rather than waiting to see
@@ -245,7 +234,6 @@ new p5((p) => {
         const pressedVertex = graph.findVertexNear(p.mouseX, p.mouseY, SNAP_RADIUS);
         if (pressedVertex) {
           state.chainAnchor = pressedVertex;
-          pressAnchoredVertexId = pressedVertex.id;
         }
       }
       return;
@@ -273,31 +261,11 @@ new p5((p) => {
 
     const releasePoint = snapPoint(p.mouseX, p.mouseY);
 
-    // If this press just anchored an existing vertex (see mousePressed)
-    // and the release resolves back onto that SAME vertex, this was a
-    // plain click to select a starting point -- leave it anchored as-is
-    // rather than running it through decideDrawModeTransition below, which
-    // (now that an anchor exists) would read a same-vertex release as
-    // ui.md (iii) and immediately clear the anchor right back off again.
-    if (
-      pressAnchoredVertexId !== null &&
-      releasePoint.onVertex &&
-      releasePoint.vertexId === pressAnchoredVertexId
-    ) {
-      pressAnchoredVertexId = null;
-      return;
-    }
-    pressAnchoredVertexId = null;
-
-    // ui.md states (i)/(ii)/(iii): which operation applies depends only on
-    // whether an anchor currently exists and whether the release landed on
-    // an existing vertex -- see decideDrawModeTransition's own comment for
-    // why that decision is pulled out as a pure, tested function while the
-    // actual graph calls below stay here.
-    const { op, clearAnchor } = decideDrawModeTransition(
-      Boolean(state.chainAnchor),
-      releasePoint.onVertex
-    );
+    // ui.md states (i)/(ii): which operation applies depends only on
+    // whether an anchor currently exists -- see decideDrawModeTransition's
+    // own comment for why that decision is pulled out as a pure, tested
+    // function while the actual graph calls below stay here.
+    const op = decideDrawModeTransition(Boolean(state.chainAnchor), releasePoint.onVertex);
 
     if (op === 'connect') {
       // ui.md (ii): hold-and-drag connects from the anchor to wherever this
@@ -317,11 +285,10 @@ new p5((p) => {
         history.push(result);
       }
 
-      // ui.md (iii): landing on an already-existing vertex ends the chain;
-      // otherwise the point this release just placed becomes the new anchor.
-      state.chainAnchor = clearAnchor
-        ? null
-        : graph.findVertexNear(releasePoint.x, releasePoint.y, SNAP_RADIUS);
+      // The chain always continues from wherever this release landed --
+      // including landing on existing geometry, which used to end it (the
+      // old ui.md (iii)). Only Esc explicitly clears the anchor now.
+      state.chainAnchor = graph.findVertexNear(releasePoint.x, releasePoint.y, SNAP_RADIUS);
     } else if (op === 'selectAnchor') {
       // ui.md (i): landing on an existing vertex while unanchored selects it
       // as the anchor -- no vertex/edge is created yet, but the next
