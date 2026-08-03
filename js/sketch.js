@@ -267,6 +267,12 @@ new p5((p) => {
     // function while the actual graph calls below stay here.
     const op = decideDrawModeTransition(Boolean(state.chainAnchor), releasePoint.onVertex);
 
+    // Tracks whether this release actually changed the graph, so a no-op
+    // click (e.g. releasing back on the vertex just anchored, with no real
+    // drag) can skip recomputeAll() below instead of paying for a full
+    // faces/combos recompute for nothing.
+    let changedAnything = true;
+
     if (op === 'connect') {
       // ui.md (ii): hold-and-drag connects from the anchor to wherever this
       // release lands, regardless of where the press started.
@@ -277,7 +283,7 @@ new p5((p) => {
         releasePoint.y,
         SNAP_RADIUS
       );
-      const changedAnything =
+      changedAnything =
         result.newVertices.length > 0 ||
         result.newEdges.length > 0 ||
         result.removedEdges.length > 0;
@@ -300,7 +306,7 @@ new p5((p) => {
       state.chainAnchor = placeIsolatedVertex(releasePoint);
     }
 
-    recomputeAll();
+    if (changedAnything) recomputeAll();
   };
 
   // Commits an Edit Mode vertex drag: the graph itself was never touched
