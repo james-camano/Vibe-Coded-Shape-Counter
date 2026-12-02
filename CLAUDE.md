@@ -6,6 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `npm start` — serves the app locally via a zero-dependency static file server (`server.js`) at http://localhost:8080. There is no build step: plain ES modules in the browser, p5.js loaded from a CDN `<script>` tag in `index.html`.
 - `npm test` — runs the full suite (`node --test test/graph.test.js test/geometry.test.js test/grid.test.js test/interaction.test.js test/faces.test.js test/combos.test.js test/history.test.js test/edit-mode.test.js`).
+- The `test` script lists each test file explicitly rather than globbing, so a **new test file must be added to `package.json`'s `test` script** or neither `npm test` nor CI will run it. CI (`.github/workflows/test.yml`, Node 20) runs only `npm ci && npm test` — lint and format are not enforced there.
 - Run a single test file: `node --test test/faces.test.js` (or `combos.test.js` / `graph.test.js` / `geometry.test.js` / `grid.test.js` / `interaction.test.js` / `history.test.js` / `edit-mode.test.js`).
 - Run a single test case: `node --test --test-name-pattern="<substring of the test name>" test/faces.test.js`.
 - `npm run lint` — runs ESLint (flat config, `eslint.config.js`) over the whole tree; `eslint:recommended` plus environment-scoped globals (browser globals + a `p5` global for `js/`, Node globals for `test/` and `server.js`), so it also catches dead code (unused vars/imports) that nothing else currently does.
