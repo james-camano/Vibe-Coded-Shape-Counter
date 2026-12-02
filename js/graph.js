@@ -131,19 +131,55 @@ export class Graph {
     return vertex;
   }
 
+  // Edge counterpart to _restoreVertex: brings back an edge under its
+  // ORIGINAL id. Undo has to preserve edge identity, not just connectivity:
+  // OLDER history entries still name this edge by id in their own
+  // newEdges, so restoring it under a fresh id would make undoing one of
+  // those older actions silently fail to remove it, leaving a stale
+  // duplicate/crossing edge on the canvas. Ids are never reused otherwise
+  // (_nextEdgeId only grows), so the original id is always free here.
+  _restoreEdge(id, aId, bId) {
+    if (aId === bId || this.hasEdgeBetween(aId, bId)) return null;
+    const edge = { id, a: aId, b: bId };
+    this.edges.set(id, edge);
+    this.adjacency.get(aId).set(bId, id);
+    this.adjacency.get(bId).set(aId, id);
+    if (id >= this._nextEdgeId) this._nextEdgeId = id + 1;
+    return edge;
+  }
+
+  // Places a lone vertex at (x, y) (Draw Mode's click with no chain anchor),
+  // or returns the existing vertex within `snapRadius`. A vertex placed on an
+  // existing edge's interior splits that edge, same as a drawn endpoint
+  // landing there would -- otherwise it would sit visually on the edge while
+  // being topologically disconnected from it. Returns the vertex plus an
+  // undoable { newVertices, newEdges, removedEdges } action.
+  placeVertex(x, y, snapRadius = DEFAULT_SNAP_RADIUS) {
+    const existing = this.findVertexNear(x, y, snapRadius);
+    if (existing) {
+      return { vertex: existing, action: { newVertices: [], newEdges: [], removedEdges: [] } };
+    }
+    const vertex = this.addVertex(x, y);
+    const newEdges = [];
+    const removedEdges = [];
+    this._splitEdgesPassingThrough(vertex, newEdges, removedEdges);
+    return { vertex, action: { newVertices: [vertex], newEdges, removedEdges } };
+  }
+
   // Edit Mode's entry point: moves vertex `vertexId` to (targetX, targetY),
   // or -- if that lands within `snapRadius` of a DIFFERENT existing vertex --
   // merges it into that vertex instead. Either way, every incident edge is
-  // re-threaded through addEdgeWithSplitting against its new straight-line
-  // geometry, exactly as if freshly drawn: both endpoints already exist at
-  // their exact coordinates, so addEdgeWithSplitting's own snap-to-nearest
-  // resolves back to those same vertices rather than creating duplicates,
-  // and any crossing/T-junction the move introduces gets split same as
-  // normal drawing -- no separate geometry code needed here. Two edges that
-  // share the moved vertex as an endpoint never register as "crossing" each
-  // other (addEdgeWithSplitting's own crossing search already skips edges
-  // touching either endpoint of the segment being inserted), so a vertex's
-  // own fan of incident edges can never falsely split against itself.
+  // re-threaded through _threadEdge (the same insertion path fresh drawing
+  // uses) between the moved/surviving vertex and each neighbor, passed
+  // directly as vertex objects -- never re-resolved by coordinates, which
+  // could snap to a different nearby vertex. Any crossing, T-junction,
+  // pass-through vertex, or collinear overlap the move introduces is handled
+  // exactly as in normal drawing, with no separate geometry code here.
+  // `snapRadius` only governs the merge-target lookup. Two edges that share
+  // the moved vertex as an endpoint never register as "crossing" each other
+  // (the crossing search skips edges touching either endpoint of the
+  // segment being inserted), so a vertex's own fan of incident edges can
+  // never falsely split against itself.
   //
   // Merging drops, rather than recreates, any edge that would become a
   // self-loop (merging onto one of the vertex's own neighbors) or a
@@ -197,16 +233,7 @@ export class Graph {
         if (neighborId === mergeTarget.id) continue; // would self-loop on the target: drop
         if (this.hasEdgeBetween(mergeTarget.id, neighborId)) continue; // would duplicate: drop
         const neighbor = this.vertices.get(neighborId);
-        const result = this.addEdgeWithSplitting(
-          mergeTarget.x,
-          mergeTarget.y,
-          neighbor.x,
-          neighbor.y,
-          snapRadius
-        );
-        newVertices.push(...result.newVertices);
-        newEdges.push(...result.newEdges);
-        removedEdges.push(...result.removedEdges);
+        this._threadEdge(mergeTarget, neighbor, newVertices, newEdges, removedEdges);
       }
 
       return {
@@ -230,16 +257,7 @@ export class Graph {
 
     for (const [neighborId] of neighborEntries) {
       const neighbor = this.vertices.get(neighborId);
-      const result = this.addEdgeWithSplitting(
-        vertex.x,
-        vertex.y,
-        neighbor.x,
-        neighbor.y,
-        snapRadius
-      );
-      newVertices.push(...result.newVertices);
-      newEdges.push(...result.newEdges);
-      removedEdges.push(...result.removedEdges);
+      this._threadEdge(vertex, neighbor, newVertices, newEdges, removedEdges);
     }
 
     return {
@@ -279,39 +297,79 @@ export class Graph {
     const end = resolveEndpoint(bx, by);
 
     if (start.id === end.id) {
-      // Degenerate drag: both endpoints resolved to the same vertex.
+      // Degenerate drag: both endpoints resolved to the same vertex. If that
+      // vertex is brand new and landed on an edge, it still has to split it.
+      this._splitEdgesPassingThrough(start, newEdges, removedEdges);
       return { newVertices, newEdges, removedEdges };
     }
 
+    this._threadEdge(start, end, newVertices, newEdges, removedEdges);
+
+    // Both endpoints' T-junction splits can chain: if start AND end both
+    // land inside the same existing edge (drawing a short segment along the
+    // middle of a longer one), start's split creates an edge that end's
+    // split then immediately tears down again. That edge references a
+    // vertex created by this same call, so leaving it in removedEdges makes
+    // undoAction try to restore it after deleting its endpoint -- see
+    // cancelTransientEdges.
+    return { newVertices, ...cancelTransientEdges(newEdges, removedEdges) };
+  }
+
+  // Inserts a straight edge between two EXISTING vertices, keeping the
+  // embedding planar: splits any edge whose interior either endpoint lands
+  // on (T-junction), splits any edge the segment crosses, connects through
+  // any existing vertex the segment passes exactly over, and reuses (never
+  // duplicates) any existing edge it runs collinearly along. Shared by
+  // addEdgeWithSplitting and moveVertex, so a re-threaded edge always
+  // connects to the exact vertex it started from, rather than re-resolving
+  // that vertex by coordinates (which could snap to a different nearby one).
+  _threadEdge(start, end, newVertices, newEdges, removedEdges) {
     // A newly-created endpoint might land exactly on the interior of an
     // existing edge (a T-junction) rather than passing through it as a
     // crossing -- split that edge now, otherwise the graph ends up with a
     // junction that's visually touching but topologically disconnected,
-    // which would silently corrupt face tracing nearby.
+    // which would silently corrupt face tracing nearby. This also makes any
+    // collinear edge overlapping the new segment end exactly at start/end,
+    // so its remaining endpoints are all picked up as pass-through vertices
+    // by _insertSplittingChain below.
     for (const vertex of [start, end]) {
       this._splitEdgesPassingThrough(vertex, newEdges, removedEdges);
     }
 
-    if (this.hasEdgeBetween(start.id, end.id)) {
-      return { newVertices, newEdges, removedEdges }; // duplicate drag: no-op
-    }
+    if (this.hasEdgeBetween(start.id, end.id)) return; // duplicate drag: no-op
 
     const chain = this._insertSplittingChain(start, end, newVertices, newEdges, removedEdges);
 
     for (let i = 0; i < chain.length - 1; i++) {
+      // addEdgeRaw returns null for a duplicate, which is exactly how a
+      // stretch of the new segment running along an existing collinear edge
+      // reuses that edge instead of overlapping it.
       const edge = this.addEdgeRaw(chain[i].id, chain[i + 1].id);
       if (edge) newEdges.push(edge);
     }
-
-    return { newVertices, newEdges, removedEdges };
   }
 
-  // Finds every existing edge whose interior the new segment (start -> end)
-  // crosses, splits each at its crossing point, and returns the ordered chain
-  // of vertices [start, ...crossings, end] the new edge should be threaded
-  // through. Crossings are deduplicated against near-coincident vertices,
-  // including ones created earlier in this same call.
+  // Returns the ordered chain of vertices [start, ...stops, end] the new
+  // segment (start -> end) should be threaded through, where a stop is
+  // either an existing vertex the segment passes exactly over, or a point
+  // where it crosses an existing edge's interior (that edge is split there).
+  // Crossings are deduplicated against near-coincident vertices, including
+  // ones created earlier in this same call.
   _insertSplittingChain(start, end, newVertices, newEdges, removedEdges) {
+    const stops = [];
+
+    // Existing vertices lying on the segment's interior. Their incident
+    // edges only touch the segment at an endpoint (u = 0 or 1), which the
+    // crossing test below deliberately excludes -- so without this pass, a
+    // segment drawn straight through an existing vertex (very common with a
+    // grid active) would pass over it without connecting, leaving a visual
+    // junction the face trace can't see.
+    for (const vertex of this.vertices.values()) {
+      if (vertex.id === start.id || vertex.id === end.id) continue;
+      const t = segmentInteriorParam(vertex, start, end, COINCIDENT_VERTEX_EPSILON);
+      if (t !== null) stops.push({ t, vertex });
+    }
+
     const crossings = [];
     // Snapshot into an array first: this loop calls removeEdge/addEdgeRaw on
     // `this.edges` as it finds crossings, which would otherwise mutate the
@@ -332,10 +390,18 @@ export class Graph {
     // position along its own length, so a single upfront sort by t (no
     // iterative re-scanning) is enough to apply the splits in the correct
     // order along the new segment.
-    crossings.sort((a, b) => a.t - b.t);
+    stops.push(...crossings);
+    stops.sort((a, b) => a.t - b.t);
 
     const chain = [start];
-    for (const crossing of crossings) {
+    const pushStop = (vertex) => {
+      if (chain[chain.length - 1].id !== vertex.id) chain.push(vertex);
+    };
+    for (const crossing of stops) {
+      if (crossing.vertex) {
+        pushStop(crossing.vertex);
+        continue;
+      }
       let crossingVertex = this.findVertexNear(
         crossing.point.x,
         crossing.point.y,
@@ -361,9 +427,9 @@ export class Graph {
         if (second) newEdges.push(second);
       }
 
-      chain.push(crossingVertex);
+      pushStop(crossingVertex);
     }
-    chain.push(end);
+    pushStop(end);
 
     return chain;
   }
@@ -425,10 +491,9 @@ export class Graph {
 // Reverses one action returned by `addEdgeWithSplitting` (or the UI's
 // isolated-vertex placement, which uses the same { newVertices, newEdges,
 // removedEdges } shape): deletes whatever the action added and restores
-// whatever it removed. Restoring an edge creates a fresh edge object (a new
-// id) between the same two vertices rather than resurrecting the original
-// id -- callers that need to compare graph state across an undo should
-// compare connectivity (which vertices an edge joins), not edge identity.
+// whatever it removed. Restored edges get their ORIGINAL ids back (see
+// _restoreEdge) -- older history entries reference them by id, so a fresh
+// id would break undoing those older entries.
 //
 // `removedVertices`/`movedVertices` (both optional, default []) extend this
 // to also reverse a moveVertex call: `removedVertices` restores a vertex a
@@ -448,7 +513,7 @@ export function undoAction(graph, action) {
   for (const vertex of action.newVertices) graph.removeVertex(vertex.id);
   for (const vertex of action.removedVertices ?? [])
     graph._restoreVertex(vertex.id, vertex.x, vertex.y);
-  for (const edge of action.removedEdges) graph.addEdgeRaw(edge.a, edge.b);
+  for (const edge of action.removedEdges) graph._restoreEdge(edge.id, edge.a, edge.b);
   for (const move of action.movedVertices ?? []) {
     const vertex = graph.vertices.get(move.id);
     if (vertex) {
@@ -467,7 +532,7 @@ function edgeTouchesVertex(edge, vertexId) {
 }
 
 // moveVertex re-threads each surviving neighbor through its own
-// addEdgeWithSplitting call, one neighbor at a time, against whatever the
+// _threadEdge call, one neighbor at a time, against whatever the
 // graph looks like so far in that SAME move -- so a later neighbor's edge
 // can legitimately cross an edge an EARLIER neighbor's own split just
 // created a moment ago (e.g. two re-threaded spokes both crossing the same
@@ -497,10 +562,10 @@ function cancelTransientEdges(newEdges, removedEdges) {
 // beyond one segment's extent -- callers decide what range counts). Returns
 // null for parallel/collinear segments.
 //
-// Known simplification: exactly-collinear overlapping segments are not
-// specially resolved here (they fall into the "null" branch since the
-// denominator is ~0). Full overlap/partial-overlap handling would need a
-// separate 1-D interval-overlap branch; out of scope for this pass.
+// Collinear overlapping segments fall into the "null" branch here (the
+// denominator is ~0); _threadEdge resolves them instead, by T-junction-
+// splitting at the new segment's endpoints and then threading through every
+// existing vertex on it, so the overlapping stretch reuses existing edges.
 export function segSegIntersection(p1, p2, p3, p4, eps = INTERSECTION_EPSILON) {
   const d1x = p2.x - p1.x;
   const d1y = p2.y - p1.y;
@@ -525,20 +590,27 @@ function isStrictlyInterior(t, eps = INTERSECTION_EPSILON) {
 // Is `point` on the open interior of segment a-b (not at or beyond an
 // endpoint), within `eps`? Used to detect T-junctions.
 function pointOnSegmentInterior(point, a, b, eps) {
+  return segmentInteriorParam(point, a, b, eps) !== null;
+}
+
+// Same test as pointOnSegmentInterior, but returns the point's parametric
+// position t along a -> b (in (0, 1)) when it passes, or null -- used to
+// order pass-through vertices along a new segment.
+function segmentInteriorParam(point, a, b, eps) {
   const abx = b.x - a.x;
   const aby = b.y - a.y;
   const apx = point.x - a.x;
   const apy = point.y - a.y;
 
   const lengthSquared = abx * abx + aby * aby;
-  if (lengthSquared < eps) return false; // degenerate zero-length edge
+  if (lengthSquared < eps) return null; // degenerate zero-length edge
 
   const cross = abx * apy - aby * apx;
   const distanceFromLine = Math.abs(cross) / Math.sqrt(lengthSquared);
-  if (distanceFromLine > eps) return false; // not collinear enough
+  if (distanceFromLine > eps) return null; // not collinear enough
 
   const t = (apx * abx + apy * aby) / lengthSquared;
-  return t > eps && t < 1 - eps;
+  return t > eps && t < 1 - eps ? t : null;
 }
 
 // The closest point to `point` on the infinite line through a-b. Used to

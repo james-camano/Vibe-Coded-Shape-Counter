@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { computeFaces } from '../js/faces.js';
 import { Graph, distance, segSegIntersection } from '../js/graph.js';
 
 test('addVertex assigns increasing ids and stores coordinates', () => {
@@ -302,4 +303,100 @@ test('removeVertex deletes a vertex and every edge still touching it', () => {
   assert.strictEqual(graph.edges.size, 0);
   assert.strictEqual(graph.neighbors(b.id).length, 0);
   assert.strictEqual(graph.neighbors(c.id).length, 0);
+});
+
+// Segment-through-vertex, collinear overlap, and click-on-edge: all three
+// used to leave a vertex sitting on an edge (or two edges overlapping)
+// without the graph knowing they touch, so the face count depended on the
+// order shapes were drawn in. Very common with a grid active, since grid
+// lines make exact pass-throughs and overlaps the norm rather than a fluke.
+
+function edgeCoords(graph) {
+  return [...graph.edges.values()]
+    .map((edge) => {
+      const a = graph.vertices.get(edge.a);
+      const b = graph.vertices.get(edge.b);
+      const [p, q] = [a, b].sort((u, v) => u.x - v.x || u.y - v.y);
+      return `${p.x},${p.y}-${q.x},${q.y}`;
+    })
+    .sort();
+}
+
+test('a new segment passing exactly through an existing vertex connects to it', () => {
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 10, 10, 10);
+  graph.addEdgeWithSplitting(10, 10, 10, 0);
+  const center = graph.findVertexNear(10, 10, 0);
+
+  graph.addEdgeWithSplitting(0, 0, 20, 20);
+
+  assert.strictEqual(graph.neighbors(center.id).length, 4);
+  assert.deepStrictEqual(edgeCoords(graph), [
+    '0,0-10,10',
+    '0,10-10,10',
+    '10,0-10,10',
+    '10,10-20,20',
+  ]);
+});
+
+test('a new segment passing exactly over an isolated vertex connects to it', () => {
+  const graph = new Graph();
+  const lone = graph.addVertex(10, 0);
+  graph.addEdgeWithSplitting(0, 0, 20, 0);
+  assert.strictEqual(graph.neighbors(lone.id).length, 2);
+  assert.strictEqual(graph.edges.size, 2);
+});
+
+test('a segment partially overlapping an existing collinear edge reuses the shared stretch', () => {
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 0, 20, 0);
+  graph.addEdgeWithSplitting(10, 0, 30, 0);
+  assert.deepStrictEqual(edgeCoords(graph), ['0,0-10,0', '10,0-20,0', '20,0-30,0']);
+});
+
+test('a segment drawn along the middle of a longer edge splits it without duplicating', () => {
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 0, 40, 0);
+  graph.addEdgeWithSplitting(10, 0, 20, 0);
+  assert.deepStrictEqual(edgeCoords(graph), ['0,0-10,0', '10,0-20,0', '20,0-40,0']);
+});
+
+test('placeVertex on an edge interior splits the edge; a zero-length drag there does too', () => {
+  const graph = new Graph();
+  graph.addEdgeWithSplitting(0, 0, 40, 0);
+  const { vertex, action } = graph.placeVertex(10, 0);
+  assert.strictEqual(graph.neighbors(vertex.id).length, 2);
+  assert.strictEqual(action.removedEdges.length, 1);
+
+  graph.addEdgeWithSplitting(30, 0, 30, 0);
+  assert.deepStrictEqual(edgeCoords(graph), ['0,0-10,0', '10,0-30,0', '30,0-40,0']);
+});
+
+test('the same 2x2 grid drawn as four squares then long lines, or long lines only, gives the same cells', () => {
+  const linesOnly = new Graph();
+  for (const c of [0, 20, 40]) {
+    linesOnly.addEdgeWithSplitting(0, c, 40, c);
+    linesOnly.addEdgeWithSplitting(c, 0, c, 40);
+  }
+
+  const squaresThenLines = new Graph();
+  for (const [x, y] of [
+    [0, 0],
+    [20, 0],
+    [0, 20],
+    [20, 20],
+  ]) {
+    squaresThenLines.addEdgeWithSplitting(x, y, x + 20, y);
+    squaresThenLines.addEdgeWithSplitting(x + 20, y, x + 20, y + 20);
+    squaresThenLines.addEdgeWithSplitting(x + 20, y + 20, x, y + 20);
+    squaresThenLines.addEdgeWithSplitting(x, y + 20, x, y);
+  }
+  for (const c of [0, 20, 40]) {
+    squaresThenLines.addEdgeWithSplitting(0, c, 40, c);
+    squaresThenLines.addEdgeWithSplitting(c, 0, c, 40);
+  }
+
+  assert.deepStrictEqual(edgeCoords(squaresThenLines), edgeCoords(linesOnly));
+  assert.deepStrictEqual(computeFaces(squaresThenLines).histogram, { 4: 4 });
+  assert.deepStrictEqual(computeFaces(linesOnly).histogram, { 4: 4 });
 });

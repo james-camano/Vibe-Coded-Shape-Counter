@@ -159,3 +159,36 @@ test('undoing every connection of a 5th vertex restores the exact prior K4 -- in
     'connectivity should exactly match K4 again, including the restored half-diagonal'
   );
 });
+
+test('undoing a segment drawn along the middle of a longer edge restores it without crashing', () => {
+  // Both endpoints T-junction-split the same original edge, so the first
+  // split's edge is torn down again by the second within one action. Used to
+  // throw mid-undo and leave an edge pointing at a deleted vertex -- which
+  // made every later p5 draw() throw, freezing the canvas (even across Clear).
+  const graph = new Graph();
+  const history = [graph.addEdgeWithSplitting(0, 0, 40, 0)];
+  history.push(graph.addEdgeWithSplitting(10, 0, 20, 0));
+
+  undoAction(graph, history.pop());
+  assert.strictEqual(graph.vertices.size, 2);
+  assert.strictEqual(graph.edges.size, 1);
+
+  undoAction(graph, history.pop());
+  assert.strictEqual(graph.vertices.size, 0);
+  assert.strictEqual(graph.edges.size, 0);
+});
+
+test('undo restores split edges under their original ids, so undoing older actions still removes them', () => {
+  const graph = new Graph();
+  const history = [];
+  history.push(graph.addEdgeWithSplitting(0, 0, 0, 20));
+  history.push(graph.addEdgeWithSplitting(20, 0, 20, 20));
+  history.push(graph.addEdgeWithSplitting(0, 0, 20, 0)); // joins two existing vertices
+  history.push(graph.addEdgeWithSplitting(10, -10, 10, 10)); // splits that joining edge
+
+  undoAction(graph, history.pop());
+  assert.strictEqual(graph.edges.size, 3);
+
+  undoAction(graph, history.pop());
+  assert.strictEqual(graph.edges.size, 2, 'the joining edge must be gone, not left behind');
+});

@@ -337,9 +337,18 @@ new p5((p) => {
     return x >= 0 && x <= p.width && y >= 0 && y <= p.height;
   }
 
+  // Goes through graph.placeVertex rather than a bare addVertex so a click
+  // that lands on an existing edge splits it -- otherwise the new vertex
+  // would sit on the edge visually while being disconnected from it.
+  // placeVertex returns an empty action when the point snaps to an existing
+  // vertex (possible with a grid on: a grid point can fall within snap range
+  // of an off-grid vertex the raw cursor wasn't near), so only push real
+  // changes -- otherwise the next Undo would appear to do nothing.
   function placeIsolatedVertex(point) {
-    const vertex = graph.addVertex(point.x, point.y);
-    history.push({ newVertices: [vertex], newEdges: [], removedEdges: [] });
+    const { vertex, action } = graph.placeVertex(point.x, point.y, SNAP_RADIUS);
+    if (action.newVertices.length > 0 || action.removedEdges.length > 0) {
+      history.push(action);
+    }
     return vertex;
   }
 
