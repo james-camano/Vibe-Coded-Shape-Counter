@@ -1,6 +1,6 @@
 # Vibe-Coded Shape Counter (Version 3.0)
 
-[![Tests](https://github.com/camanoja/Vibe-Coded-Shape-Counter/actions/workflows/test.yml/badge.svg)](https://github.com/camanoja/Vibe-Coded-Shape-Counter/actions/workflows/test.yml)
+[![Tests](https://github.com/james-camano/Vibe-Coded-Shape-Counter/actions/workflows/test.yml/badge.svg)](https://github.com/james-camano/Vibe-Coded-Shape-Counter/actions/workflows/test.yml)
 
 <img src="./images/demo.png" alt="A picture of the app in use." style="max-width: 40%; height:auto">
 
@@ -12,7 +12,7 @@ vertices without ever creating new geometry. Two tallies update after every
 edit: **cells** (the graph's minimal bounded faces) and **combos** (the ways
 adjacent cells merge into larger simple polygons).
 
-**[Live demo](https://camanoja.github.io/Vibe-Coded-Shape-Counter/)** ·
+**[Live demo](https://james-camano.github.io/Vibe-Coded-Shape-Counter/)** ·
 **[Run it locally](#running-it-locally)** · **[Architecture](#architecture)**
 · **[How this was built](#how-this-was-built)** · **[Testing](#testing--tooling)**
 
